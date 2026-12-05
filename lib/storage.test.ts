@@ -7,15 +7,16 @@ afterEach(() => vi.unstubAllGlobals());
 
 function savedBill(id: string) {
   const bill = createBlankBill(id);
-  bill.participants[0] = { id: "a", name: "Malik", quickAmount: 60_000 };
-  bill.participants[1] = { id: "b", name: "Fadel", quickAmount: 40_000 };
-  bill.quickSubtotal = 100_000;
+  bill.mode = "quick";
+  bill.participants[0] = { id: "a", name: "Malik", quickAmount: 60_000, paidAmount: 0 };
+  bill.participants[1] = { id: "b", name: "Fadel", quickAmount: 40_000, paidAmount: 0 };
+  bill.payerMode = "single";
   bill.payerId = "b";
   return bill;
 }
 
 describe("local bill storage", () => {
-  it("restores a draft and at most five valid recent bills", () => {
+  it("restores a v2 draft and at most five valid recent bills", () => {
     const values = new Map<string, string>();
     vi.stubGlobal("window", { localStorage: { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value) } });
     const draft = savedBill("draft");
@@ -30,19 +31,41 @@ describe("local bill storage", () => {
     let payload = "not-json";
     vi.stubGlobal("window", { localStorage: { getItem: () => payload } });
     expect(readPersistedState().draft).toBeNull();
-    payload = JSON.stringify({ version: 2, draft: savedBill("old") });
+    payload = JSON.stringify({ version: 99, draft: savedBill("future") });
     expect(readPersistedState().recent).toEqual([]);
   });
 
-  it("restores old bills and discards obsolete receipt-total checks", () => {
-    const legacy = { ...savedBill("legacy"), expectedSubtotal: 1, expectedTotal: 1 };
+  it("migrates legacy v1 drafts and discards obsolete receipt-total checks", () => {
+    const now = new Date().toISOString();
+    const legacy = {
+      id: "legacy",
+      title: "Makan siang",
+      mode: "itemized",
+      participants: [
+        { id: "a", name: "Malik", quickAmount: 60_000 },
+        { id: "b", name: "Fadel", quickAmount: 40_000 },
+      ],
+      quickSubtotal: 100_000,
+      items: [{ id: "item-1", name: "Sate", unitPrice: 50_000, quantity: 2, participantIds: ["a", "b"] }],
+      discount: 10_000,
+      tax: { kind: "percent", value: 1_000 },
+      service: { kind: "percent", value: 500 },
+      payerId: "b",
+      expectedSubtotal: 1,
+      expectedTotal: 1,
+      createdAt: now,
+      updatedAt: now,
+    };
     vi.stubGlobal("window", { localStorage: { getItem: () => JSON.stringify({ version: 1, draft: legacy, recent: [legacy] }) } });
     const restored = readPersistedState();
     expect(restored.draft?.id).toBe("legacy");
-    expect(restored.recent).toHaveLength(1);
+    expect(restored.draft?.discount).toEqual({ kind: "amount", value: 10_000 });
+    expect(restored.draft?.taxBasis).toBe("subtotal_after_discount");
+    expect(restored.draft?.payerMode).toBe("single");
+    expect(restored.draft?.items[0].shares).toEqual({ a: 1, b: 1 });
     expect(restored.draft).not.toHaveProperty("expectedSubtotal");
     expect(restored.draft).not.toHaveProperty("expectedTotal");
-    expect(restored.recent[0]).not.toHaveProperty("expectedTotal");
+    expect(restored.recent).toHaveLength(1);
   });
 
   it("keeps the session usable when storage is denied", () => {

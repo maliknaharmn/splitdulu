@@ -2,7 +2,7 @@
 
 import * as React from "react";
 
-import { calculateBill, createBlankBill, type BillDraft } from "@/lib/bill";
+import { calculateBill, createBlankBill, type BillDraft, type BillMode } from "@/lib/bill";
 import { readPersistedState, writePersistedState } from "@/lib/storage";
 
 type BillContextValue = {
@@ -11,8 +11,9 @@ type BillContextValue = {
   hydrated: boolean;
   storageError: string | null;
   updateBill: (updater: (bill: BillDraft) => BillDraft) => void;
-  startNewBill: () => void;
+  startNewBill: (mode?: BillMode) => void;
   loadRecent: (id: string) => void;
+  removeRecent: (id: string) => void;
   saveCurrentToRecent: () => void;
   clearRecent: () => void;
 };
@@ -48,14 +49,20 @@ export function BillProvider({ children }: { children: React.ReactNode }) {
     setBill((current) => ({ ...updater(current), updatedAt: new Date().toISOString() }));
   }, []);
 
-  const startNewBill = React.useCallback(() => {
-    setBill(createBlankBill(crypto.randomUUID()));
+  const startNewBill = React.useCallback((mode?: BillMode) => {
+    const fresh = createBlankBill(crypto.randomUUID());
+    if (mode) fresh.mode = mode;
+    setBill(fresh);
   }, []);
 
   const loadRecent = React.useCallback((id: string) => {
     const selected = recent.find((entry) => entry.id === id);
     if (selected) setBill(selected);
   }, [recent]);
+
+  const removeRecent = React.useCallback((id: string) => {
+    setRecent((current) => current.filter((entry) => entry.id !== id));
+  }, []);
 
   const saveCurrentToRecent = React.useCallback(() => {
     if (!calculateBill(bill).canProceed) return;
@@ -67,7 +74,7 @@ export function BillProvider({ children }: { children: React.ReactNode }) {
   const clearRecent = React.useCallback(() => setRecent([]), []);
 
   return (
-    <BillContext.Provider value={{ bill, recent, hydrated, storageError, updateBill, startNewBill, loadRecent, saveCurrentToRecent, clearRecent }}>
+    <BillContext.Provider value={{ bill, recent, hydrated, storageError, updateBill, startNewBill, loadRecent, removeRecent, saveCurrentToRecent, clearRecent }}>
       {children}
     </BillContext.Provider>
   );

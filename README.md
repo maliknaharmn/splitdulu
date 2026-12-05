@@ -1,6 +1,6 @@
 # SplitDulu
 
-**Split the bill, not the conversation.** SplitDulu is a browser-based bill splitter for group meals and other shared bills in Indonesian rupiah (IDR). It calculates each person's share down to the last rupiah and makes the result easy to send. No account or backend is required. The app's interface is in Indonesian.
+**Split the bill, not the conversation.** SplitDulu is a browser-based bill splitter for group meals and other shared bills in Indonesian rupiah (IDR). It calculates each person's share down to the last rupiah and makes the result easy to send. No account or database is required. The app's interface is in Indonesian.
 
 **[Try SplitDulu](https://splitdulu.vercel.app/)**
 
@@ -16,38 +16,43 @@ From an itemized bill to balanced shares and one full-group receipt ready to sen
 
 ## How it works
 
-1. Add the people sharing the bill. Choose **Quick Split** to enter each person's starting amount, or **Itemized Split** to assign items and quantities to one or more people.
-2. Add a discount, tax, and service charge. The totals update as you type. Press **Enter** to advance between fields; use **Tab** for choices and buttons.
-3. Select **Who Paid?** to see what everyone else owes the person who paid.
-4. Copy a group summary for WhatsApp, or share/download a personal or full-group receipt.
+1. Scan a receipt photo or GoFood/GrabFood screenshot with **AI Scan Struk**, or choose a manual mode (**Bagi Rata**, **Nominal Cepat**, or **Per Item**).
+2. Add the people sharing the bill (names are optional — blank names default to `Orang 1`, `Orang 2`, etc.). Assign shared items equally or by custom portions (e.g. `3× Es Teh` → `2:1`).
+3. Add discounts (`%` or `Rp`), service charge, tax (supports Indonesian compound PB1-after-service or parallel calculation), extra fees (delivery/platform fees split equally or proportionally), and cashier rounding (`±Rp`).
+4. Optionally select who paid (1 person or multi-payer DP/split payment) and add transfer/account notes.
+5. Copy a concise or itemized summary for WhatsApp, or share/download a personal or full-group PNG receipt.
 
 ## Features
 
-- **Two ways to split:** use starting amounts for speed, or track individual and shared items with quantities.
-- **Balanced calculations:** discounts, tax, and service charges are allocated proportionally. Whole-rupiah rounding keeps the sum of everyone's shares equal to the final total.
-- **Bill validation:** Quick Split requires starting amounts to match the subtotal. Both modes validate inputs and keep the calculation balanced, without extra receipt-total checks.
-- **Clear settlements:** see each person's breakdown and the amount they should transfer to the payer.
-- **Shareable receipts:** export each personal or full-group receipt as one 1080px-wide PNG. Its height grows with the contents, with a scrollable preview and a subtle SplitDulu watermark. No pagination or ZIP needed.
-- **Recent bills:** resume up to five bills saved in the same browser.
+- **AI receipt scan (Gemini):** upload a receipt photo or delivery screenshot to extract merchant name, items, quantities, discounts, service, tax, delivery/extra fees, rounding, and grand total verification.
+- **Three manual modes:** **Bagi Rata** (1-number equal split), **Nominal Cepat** (auto-subtotal per-person entry), and **Per Item** (supports equal sharing, one-tap "Pilih semua", and unequal portions like `2:1`).
+- **Indonesian receipt math:** discounts (`%`/`Rp`), compound PB1-on-service or parallel tax, delivery/platform extra fees (equal or proportional), and signed cashier rounding (`±Rp`). Largest-remainder integer arithmetic guarantees everyone's shares sum to the exact final total.
+- **Flexible settlements:** payer selection is optional, supports single payer and multi-payer (DP / split payment with minimal transfers), plus transfer/account notes included in WhatsApp text and exported PNG receipts.
+- **Shareable receipts:** export each personal or full-group receipt as one PNG (1080px wide with automatic safe downscaling for ultra-long receipts on iOS Safari), scrollable preview, and subtle SplitDulu watermark.
+- **Draft resume & recent bills:** automatically saves your active draft and up to five recent bills in the same browser.
 
 ## Calculation rules
 
-All amounts are in whole rupiah. Shared items are divided equally among the people assigned to them. Discounts are allocated in proportion to each person's pre-discount share. Percentage-based tax and service charges are calculated on the discounted subtotal, then allocated in proportion to each person's post-discount share. Fixed-amount tax and service charges are also supported. Any leftover rupiah from proportional division is assigned deterministically so the breakdown always balances.
+All amounts are in whole rupiah. Shared items are allocated according to each owner's portion weight (default `1` for equal sharing). Discounts (`%` or `Rp`) are allocated proportionally to pre-discount shares. Service charge is calculated on the discounted subtotal. Percentage tax defaults to Indonesian restaurant PB1 (`after_service`: calculated on discounted subtotal + service) and can be toggled to parallel (`subtotal_after_discount`). Fixed-amount tax and service charges are also supported. Extra fees (e.g. delivery/platform fees) can be split equally across active participants or proportionally. Signed cashier rounding and proportional remainders are distributed deterministically using `BigInt` largest-remainder allocation so totals always balance to the exact rupiah.
 
 ## Privacy and storage
 
-Your current draft and recent bills are stored in your browser's `localStorage`, not in an account or bill database. They do not sync between devices and are lost if you clear this site's browser data. Sharing a copied summary or exported receipt is your choice.
+Your current draft and recent bills are stored only in your browser's `localStorage` — no account or bill database is used. When you explicitly use **AI Scan Struk**, your compressed receipt image is sent through `/api/scan-receipt` to the Google Gemini API with `store: false` and is never persisted by SplitDulu. Manual split modes work 100% locally without any API key or network calls.
 
 ## Run locally
 
-Use Node.js 20.9 or newer. No environment variables are required.
+Use Node.js 20.9 or newer. Manual split works without environment variables. To enable **AI Scan Struk**, copy `.env.example` to `.env.local` and set `GEMINI_API_KEY`:
 
 ```bash
+cp .env.example .env.local
+# Edit .env.local and add GEMINI_API_KEY=...
 npm ci
 npm run dev
 ```
 
 Open `http://localhost:3000`. If the file watcher reports `EMFILE` on macOS or Linux, try `WATCHPACK_POLLING=true npm run dev`.
+
+For Vercel deployments, add `GEMINI_API_KEY` (and optionally `GEMINI_MODEL`, default `gemini-4-hydrogen`) in your Vercel Project Environment Variables.
 
 ## Checks
 
@@ -58,14 +63,14 @@ npm test
 npm run build
 ```
 
-Browser tests cover Enter navigation, legacy drafts, long receipts, PNG downloads, and sharing on desktop Chromium and mobile WebKit:
+Browser tests cover Enter navigation, Equal/Quick/Itemized & custom portions, compound PB1, multi-payer, legacy v1 migration, AI receipt scan (mocked API), long receipts, PNG downloads, and sharing on desktop Chromium and mobile WebKit:
 
 ```bash
 npx playwright install chromium webkit
 npm run test:e2e
 ```
 
-Built with Next.js, TypeScript, Tailwind CSS, shadcn/ui, and Lucide icons.
+Built with Next.js, TypeScript, Tailwind CSS, shadcn/ui, Lucide icons, and Google GenAI (`@google/genai`).
 
 ## License and branding
 

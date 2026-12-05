@@ -11,3 +11,4 @@ test-results
 .vercel
 .env*.local
 .env*
+!.env.example

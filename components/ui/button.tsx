@@ -13,7 +13,6 @@ const buttonVariants = cva(
         lime: "bg-[#C8F269] text-[#171B16] hover:bg-[#B6E356]",
         outline: "border border-[#DDE4D6] bg-white text-[#171B16] hover:bg-[#F4F7EF]",
         ghost: "text-[#171B16] hover:bg-[#EDF2E7]",
-        destructive: "bg-[#FFF1EF] text-[#A63127] hover:bg-[#FFE3DE]",
       },
       size: {
         default: "px-5 py-2.5",
