@@ -11,7 +11,7 @@ import {
 } from "@/lib/receipt-scan";
 
 export const runtime = "nodejs";
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 const MAX_UPLOAD_BYTES = 4 * 1024 * 1024; // 4 MB
 const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -159,7 +159,7 @@ export async function POST(request: Request) {
           },
         ],
         generation_config: {
-          temperature: 0.1,
+          thinking_level: "low",
         },
         response_format: {
           type: "text",
@@ -168,7 +168,7 @@ export async function POST(request: Request) {
         },
       },
       {
-        signal: AbortSignal.timeout(25_000),
+        timeout_ms: 50_000,
       },
     );
 
@@ -213,7 +213,13 @@ export async function POST(request: Request) {
     const message = caught instanceof Error ? caught.message : "Unknown error";
     console.error(`[scan-receipt] Gemini API error (${status ?? "no-status"}): ${message}`);
 
-    if (caught instanceof DOMException && (caught.name === "TimeoutError" || caught.name === "AbortError")) {
+    const errorName = caught instanceof Error ? caught.name : "";
+    if (
+      errorName === "APIConnectionTimeoutError" ||
+      errorName === "RequestTimeoutError" ||
+      errorName === "TimeoutError" ||
+      errorName === "AbortError"
+    ) {
       return NextResponse.json(
         { error: "Pembacaan struk terlalu lama (timeout). Coba foto ulang dengan ukuran lebih ringkas." },
         { status: 504, headers: { "Cache-Control": "no-store" } },

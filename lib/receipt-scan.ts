@@ -41,7 +41,7 @@ export type ReceiptReconciliation = {
   status: "matched" | "mismatch" | "unknown";
 };
 
-export const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 
 export const RECEIPT_SCAN_SYSTEM_INSTRUCTION = [
   "Kamu adalah asisten ekstraksi struk belanja dan restoran Indonesia (mata uang Rupiah / IDR).",

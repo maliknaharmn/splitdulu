@@ -52,7 +52,7 @@ npm run dev
 
 Open `http://localhost:3000`. If the file watcher reports `EMFILE` on macOS or Linux, try `WATCHPACK_POLLING=true npm run dev`.
 
-For Vercel deployments, add `GEMINI_API_KEY` (and optionally `GEMINI_MODEL`, default `gemini-4-hydrogen`) in your Vercel Project Environment Variables.
+For Vercel deployments, add `GEMINI_API_KEY` (and optionally `GEMINI_MODEL`, default `gemini-3.5-flash-lite`) in your Vercel Project Environment Variables.
 
 ## Checks
 
