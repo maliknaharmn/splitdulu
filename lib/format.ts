@@ -99,26 +99,6 @@ export function buildWhatsAppText(
     }
   }
 
-  if (bill.payerMode === "single") {
-    const payer = result.people.find((person) => person.id === bill.payerId);
-    if (payer) {
-      lines.push("", `Dibayar dulu oleh *${payer.name}*.`);
-    }
-  } else if (bill.payerMode === "multi") {
-    const payers = result.people.filter((person) => person.paid > 0);
-    if (payers.length > 0) {
-      lines.push("", `Dibayar oleh: ${payers.map((person) => `${person.name} (${formatRupiah(person.paid)})`).join(", ")}.`);
-    }
-  }
-
-  if (result.settlements.length > 0) {
-    lines.push(...result.settlements.map((settlement) => `${settlement.fromName} → ${settlement.toName}: ${formatRupiah(settlement.amount)}`));
-  }
-
-  if (bill.paymentNote.trim()) {
-    lines.push("", `Info transfer: ${bill.paymentNote.trim()}`);
-  }
-
   lines.push("", "Dihitung dengan SplitDulu");
 
   return lines

@@ -11,11 +11,8 @@ function quickBill() {
   const bill = createBlankBill("keyboard");
   bill.title = "Makan siang";
   bill.mode = "quick";
-  bill.participants[0] = { id: "person-1", name: "Malik Nahar", quickAmount: 60_000, paidAmount: 0 };
-  bill.participants[1] = { id: "person-2", name: "Fadel", quickAmount: 40_000, paidAmount: 0 };
-  bill.payerMode = "single";
-  bill.payerId = "person-2";
-  bill.paymentNote = "BCA 123456 a.n. Fadel";
+  bill.participants[0] = { id: "person-1", name: "Malik Nahar", quickAmount: 60_000 };
+  bill.participants[1] = { id: "person-2", name: "Fadel", quickAmount: 40_000 };
   return bill;
 }
 
@@ -26,7 +23,6 @@ function largeBill() {
     id: `person-${index}`,
     name: `Orang ${index + 1}`,
     quickAmount: 0,
-    paidAmount: 0,
   }));
   bill.items = Array.from({ length: 20 }, (_, index) => ({
     id: `item-${index}`,
@@ -35,15 +31,12 @@ function largeBill() {
     quantity: 2,
     shares: Object.fromEntries(bill.participants.map((person) => [person.id, 1])),
   }));
-  bill.payerMode = "single";
-  bill.payerId = "person-0";
-  bill.paymentNote = "";
   return bill;
 }
 
 async function seedBill(page: Page, bill: BillDraft) {
   await page.addInitScript((draft) => {
-    localStorage.setItem("splitdulu:v1", JSON.stringify({ version: 2, draft, recent: [] }));
+    localStorage.setItem("splitdulu:v1", JSON.stringify({ version: 3, draft, recent: [] }));
   }, bill);
 }
 
@@ -79,38 +72,29 @@ test("Enter advances through quick fields and opens the result and receipt", asy
     await expect(page.locator(`#${id}`)).toBeFocused();
     await page.locator(`#${id}`).press("Enter");
   }
-  const payer = page.getByRole("combobox", { name: "Siapa yang bayar" });
-  await expect(payer).toBeFocused();
-  await payer.press("Enter");
-  await expect(page.locator("#payment-note")).toBeFocused();
-  await page.locator("#payment-note").press("Enter");
   const result = page.getByRole("button", { name: "Lihat Hasil" });
   await expect(result).toBeFocused();
   await result.press("Enter");
   await expect(page).toHaveURL(/\/result$/);
-  await expect(page.getByText("BCA 123456 a.n. Fadel")).toBeVisible();
   await page.getByRole("button", { name: "Struk semua orang" }).press("Enter");
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByRole("button", { name: "Download PNG" })).toBeEnabled();
 });
 
-test("equal split works with 1 total number, blank names, and optional payer", async ({ page }) => {
+test("equal split works with 1 total number and blank names", async ({ page }) => {
   await page.goto("/split");
   await page.locator("#equal-subtotal").fill("100k");
   await expect(page.getByText("≈ Rp50.000 / orang")).toBeVisible();
   await page.getByRole("button", { name: "Lihat Hasil" }).click();
   await expect(page).toHaveURL(/\/result$/);
   await expect(page.getByText("Orang 1").first()).toBeVisible();
-  await expect(page.getByText("Belum ada yang dipilih bayar dulu")).toBeVisible();
-  await page.getByRole("combobox", { name: "Pilih pembayar cepat" }).selectOption("person-1");
-  await expect(page.getByText("Transfer ke Orang 1")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Lihat struk/i })).toHaveCount(0);
+  await expect(page.getByText(/Who paid|Siapa yang bayar/i)).toHaveCount(0);
 });
 
-test("itemized split supports portions, PB1 after service, and multi-payer DP", async ({ page }) => {
+test("itemized split supports portions and PB1 after service", async ({ page }) => {
   const bill = quickBill();
   bill.mode = "itemized";
-  bill.payerMode = "none";
-  bill.payerId = null;
   await seedBill(page, bill);
   await page.goto("/split");
 
@@ -128,16 +112,10 @@ test("itemized split supports portions, PB1 after service, and multi-payer DP", 
   await page.locator("#tax").fill("10");
   await expect(page.getByText("Sesudah service (PB1 resto)")).toBeVisible();
 
-  await page.getByRole("button", { name: "Patungan / DP" }).click();
-  await page.locator("#paid-person-1").fill("20000");
-  await page.getByRole("button", { name: "Sisa" }).nth(1).click();
-  await expect(page.getByText("Sudah pas dengan total")).toBeVisible();
-
   await page.getByRole("button", { name: "Lihat Hasil" }).click();
   await expect(page).toHaveURL(/\/result$/);
   // Subtotal 30.000 + Service 10% (3.000) = 33.000; PB1 10% of 33.000 = 3.300; Total = 36.300
   await expect(page.getByText("Rp36.300").first()).toBeVisible();
-  await expect(page.getByText("Rincian transfer patungan")).toBeVisible();
 });
 
 test("AI receipt scan populates itemized bill and checks grand total reconciliation", async ({ page }) => {
@@ -196,7 +174,7 @@ test("AI receipt scan populates itemized bill and checks grand total reconciliat
   await expect(page.getByText("Rp65.000").first()).toBeVisible();
 });
 
-test("legacy v1 drafts migrate seamlessly without obsolete receipt-total checks", async ({ page }) => {
+test("legacy v1 drafts migrate seamlessly without obsolete payer or receipt-total checks", async ({ page }) => {
   const now = new Date().toISOString();
   await page.addInitScript((timestamp) => {
     const legacy = {
@@ -246,7 +224,7 @@ test("invalid numbers and composing Enter do not advance or open results", async
   await expect(discount).toBeFocused();
 });
 
-test("maximum bill downloads as one long PNG with a scrollable preview", async ({ page }) => {
+test("maximum bill downloads as one long PNG for everyone with a scrollable preview", async ({ page }) => {
   await seedBill(page, largeBill());
   await page.goto("/result");
   await page.getByRole("button", { name: "Struk semua orang" }).click();
@@ -255,7 +233,7 @@ test("maximum bill downloads as one long PNG with a scrollable preview", async (
   await expect(download).toBeEnabled();
   const image = dialog.getByRole("img", { name: "Pratinjau struk Semua orang" });
   await expect(image).toHaveJSProperty("naturalWidth", 1080);
-  await expect(image).toHaveJSProperty("naturalHeight", 13613);
+  await expect(image).toHaveJSProperty("naturalHeight", 13543);
   const preview = dialog.getByRole("region");
   expect(await preview.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
   await preview.evaluate((element) => { element.scrollTop = element.scrollHeight; });
@@ -263,16 +241,7 @@ test("maximum bill downloads as one long PNG with a scrollable preview", async (
   await expect(download).toBeInViewport();
   const downloaded = page.waitForEvent("download");
   await download.click();
-  expect(await pngDimensions(await downloaded)).toEqual({ width: 1080, height: 13613 });
-
-  await page.getByRole("button", { name: "Tutup pratinjau struk" }).click();
-  await page.getByRole("button", { name: "Lihat struk Orang 1", exact: true }).click();
-  await expect(download).toBeEnabled();
-  const personal = page.waitForEvent("download");
-  await download.click();
-  const dims = await pngDimensions(await personal);
-  expect(dims.width).toBe(1080);
-  expect(dims.height).toBeGreaterThan(1500);
+  expect(await pngDimensions(await downloaded)).toEqual({ width: 1080, height: 13543 });
 });
 
 test("unsupported sharing downloads a single PNG and native share respects cancel", async ({ page }) => {

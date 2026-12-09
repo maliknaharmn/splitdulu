@@ -9,13 +9,11 @@ export type BillMode = "equal" | "quick" | "itemized";
 export type Charge = { kind: "percent" | "amount"; value: number };
 export type SplitStrategy = "proportional" | "equal";
 export type TaxBasis = "after_service" | "subtotal_after_discount";
-export type PayerMode = "none" | "single" | "multi";
 
 export type Participant = {
   id: string;
   name: string;
   quickAmount: number;
-  paidAmount: number;
 };
 
 export type BillItem = {
@@ -45,9 +43,6 @@ export type BillDraft = {
   taxBasis: TaxBasis;
   extraFee: ExtraFee;
   rounding: number;
-  payerMode: PayerMode;
-  payerId: string | null;
-  paymentNote: string;
   receiptTotal: number | null;
   createdAt: string;
   updatedAt: string;
@@ -75,12 +70,8 @@ export type PersonBreakdown = {
   extraFee: number;
   rounding: number;
   total: number;
-  paid: number;
-  net: number;
   itemShares: ItemShare[];
 };
-
-export type Settlement = { fromId: string; fromName: string; toId: string; toName: string; amount: number };
 
 export type BillCalculation = {
   subtotal: number;
@@ -91,10 +82,7 @@ export type BillCalculation = {
   rounding: number;
   total: number;
   people: PersonBreakdown[];
-  settlements: Settlement[];
   checks: {
-    paidTotal: number;
-    paidDifference: number | null;
     receiptDifference: number | null;
   };
   errors: ValidationError[];
@@ -108,8 +96,8 @@ export function createBlankBill(id = "draft"): BillDraft {
     title: "",
     mode: "equal",
     participants: [
-      { id: "person-1", name: "", quickAmount: 0, paidAmount: 0 },
-      { id: "person-2", name: "", quickAmount: 0, paidAmount: 0 },
+      { id: "person-1", name: "", quickAmount: 0 },
+      { id: "person-2", name: "", quickAmount: 0 },
     ],
     equalSubtotal: 0,
     items: [],
@@ -119,9 +107,6 @@ export function createBlankBill(id = "draft"): BillDraft {
     taxBasis: "after_service",
     extraFee: { label: "Ongkir / Biaya lain", amount: 0, splitBy: "equal" },
     rounding: 0,
-    payerMode: "none",
-    payerId: null,
-    paymentNote: "",
     receiptTotal: null,
     createdAt: now,
     updatedAt: now,
@@ -151,9 +136,8 @@ export function hasDraftActivity(bill: BillDraft): boolean {
   if (bill.equalSubtotal > 0) return true;
   if (bill.items.length > 0) return true;
   if (bill.discount.value > 0 || bill.service.value > 0 || bill.tax.value > 0 || bill.extraFee.amount > 0 || bill.rounding !== 0) return true;
-  if (bill.paymentNote.trim() || bill.payerMode !== "none") return true;
   if (bill.participants.length > 2) return true;
-  return bill.participants.some((person) => person.name.trim() !== "" || person.quickAmount > 0 || person.paidAmount > 0);
+  return bill.participants.some((person) => person.name.trim() !== "" || person.quickAmount > 0);
 }
 
 function isMoney(value: number, max = MAX_MONEY): boolean {
@@ -189,43 +173,6 @@ function roundHalfUpRatio(amount: number, basisPoints: number): number {
   return Number((BigInt(amount) * BigInt(basisPoints) + BigInt(5_000)) / BigInt(10_000));
 }
 
-function computeMultiSettlements(people: PersonBreakdown[]): Settlement[] {
-  const creditors = people
-    .map((person, index) => ({ index, id: person.id, name: person.name, remaining: person.net }))
-    .filter((entry) => entry.remaining > 0)
-    .sort((first, second) => second.remaining - first.remaining || first.index - second.index);
-
-  const debtors = people
-    .map((person, index) => ({ index, id: person.id, name: person.name, remaining: -person.net }))
-    .filter((entry) => entry.remaining > 0)
-    .sort((first, second) => second.remaining - first.remaining || first.index - second.index);
-
-  const settlements: Settlement[] = [];
-  let creditorIndex = 0;
-  let debtorIndex = 0;
-
-  while (debtorIndex < debtors.length && creditorIndex < creditors.length) {
-    const debtor = debtors[debtorIndex];
-    const creditor = creditors[creditorIndex];
-    const amount = Math.min(debtor.remaining, creditor.remaining);
-    if (amount > 0) {
-      settlements.push({
-        fromId: debtor.id,
-        fromName: debtor.name,
-        toId: creditor.id,
-        toName: creditor.name,
-        amount,
-      });
-      debtor.remaining -= amount;
-      creditor.remaining -= amount;
-    }
-    if (debtor.remaining === 0) debtorIndex += 1;
-    if (creditor.remaining === 0) creditorIndex += 1;
-  }
-
-  return settlements;
-}
-
 export function calculateBill(bill: BillDraft): BillCalculation {
   const errors: ValidationError[] = [];
   const addError = (field: string, message: string, itemId?: string) => errors.push(itemId ? { field, message, itemId } : { field, message });
@@ -249,7 +196,6 @@ export function calculateBill(bill: BillDraft): BillCalculation {
     ids.add(participant.id);
     participantIdSet.add(participant.id);
     if (!isMoney(participant.quickAmount)) addError("quick", "Nominal orang harus berupa rupiah bulat yang valid.");
-    if (!isMoney(participant.paidAmount, MAX_SUBTOTAL)) addError("payer", "Nominal bayar harus berupa rupiah bulat yang valid.");
   });
 
   const people: PersonBreakdown[] = bill.participants.map((participant, index) => ({
@@ -262,8 +208,6 @@ export function calculateBill(bill: BillDraft): BillCalculation {
     extraFee: 0,
     rounding: 0,
     total: 0,
-    paid: 0,
-    net: 0,
     itemShares: [],
   }));
 
@@ -466,64 +410,9 @@ export function calculateBill(bill: BillDraft): BillCalculation {
     person.total = preRoundingTotals[index] + person.rounding;
   });
 
-  if (bill.paymentNote.trim().length > 120) {
-    addError("payer", "Catatan pembayaran maksimal 120 karakter.");
-  }
-
-  let settlements: Settlement[] = [];
-  let paidTotal = 0;
-  let paidDifference: number | null = null;
-
-  if (bill.payerMode === "single") {
-    const payer = people.find((person) => person.id === bill.payerId);
-    if (!payer) {
-      addError("payer", "Pilih orang yang bayar dulu.");
-    } else {
-      paidTotal = total;
-      people.forEach((person) => {
-        person.paid = person.id === payer.id ? total : 0;
-        person.net = person.paid - person.total;
-      });
-      settlements = people
-        .filter((person) => person.id !== payer.id && person.total > 0)
-        .map((person) => ({
-          fromId: person.id,
-          fromName: person.name,
-          toId: payer.id,
-          toName: payer.name,
-          amount: person.total,
-        }));
-    }
-  } else if (bill.payerMode === "multi") {
-    people.forEach((person, index) => {
-      const paid = isMoney(bill.participants[index].paidAmount, MAX_SUBTOTAL) ? bill.participants[index].paidAmount : 0;
-      person.paid = paid;
-      person.net = paid - person.total;
-      paidTotal += paid;
-    });
-    paidDifference = paidTotal - total;
-    if (paidDifference !== 0) {
-      addError("payer", "Jumlah yang dibayar belum sama dengan total tagihan.");
-    } else {
-      settlements = computeMultiSettlements(people);
-    }
-  } else if (bill.payerMode !== "none") {
-    addError("payer", "Mode pembayar tidak valid.");
-  }
-
   if (errors.length === 0) {
     if (people.reduce((current, person) => current + person.total, 0) !== total) {
       addError("total", "Pembagian tidak seimbang.");
-    }
-    if (bill.payerMode === "single" || bill.payerMode === "multi") {
-      const balanceByPerson = new Map(people.map((person) => [person.id, person.net]));
-      for (const settlement of settlements) {
-        balanceByPerson.set(settlement.fromId, (balanceByPerson.get(settlement.fromId) ?? 0) + settlement.amount);
-        balanceByPerson.set(settlement.toId, (balanceByPerson.get(settlement.toId) ?? 0) - settlement.amount);
-      }
-      if ([...balanceByPerson.values()].some((value) => value !== 0)) {
-        addError("payer", "Jumlah transfer tidak seimbang.");
-      }
     }
   }
 
@@ -540,10 +429,7 @@ export function calculateBill(bill: BillDraft): BillCalculation {
     rounding,
     total,
     people,
-    settlements,
     checks: {
-      paidTotal,
-      paidDifference,
       receiptDifference,
     },
     errors,

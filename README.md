@@ -19,16 +19,14 @@ From an itemized bill to balanced shares and one full-group receipt ready to sen
 1. Scan a receipt photo or GoFood/GrabFood screenshot with **AI Scan Struk**, or choose a manual mode (**Bagi Rata**, **Nominal Cepat**, or **Per Item**).
 2. Add the people sharing the bill (names are optional — blank names default to `Orang 1`, `Orang 2`, etc.). Assign shared items equally or by custom portions (e.g. `3× Es Teh` → `2:1`).
 3. Add discounts (`%` or `Rp`), service charge, tax (supports Indonesian compound PB1-after-service or parallel calculation), extra fees (delivery/platform fees split equally or proportionally), and cashier rounding (`±Rp`).
-4. Optionally select who paid (1 person or multi-payer DP/split payment) and add transfer/account notes.
-5. Copy a concise or itemized summary for WhatsApp, or share/download a personal or full-group PNG receipt.
+4. Copy a concise or itemized summary for WhatsApp, or share/download one full-group PNG receipt for everyone.
 
 ## Features
 
 - **AI receipt scan (Gemini):** upload a receipt photo or delivery screenshot to extract merchant name, items, quantities, discounts, service, tax, delivery/extra fees, rounding, and grand total verification.
 - **Three manual modes:** **Bagi Rata** (1-number equal split), **Nominal Cepat** (auto-subtotal per-person entry), and **Per Item** (supports equal sharing, one-tap "Pilih semua", and unequal portions like `2:1`).
 - **Indonesian receipt math:** discounts (`%`/`Rp`), compound PB1-on-service or parallel tax, delivery/platform extra fees (equal or proportional), and signed cashier rounding (`±Rp`). Largest-remainder integer arithmetic guarantees everyone's shares sum to the exact final total.
-- **Flexible settlements:** payer selection is optional, supports single payer and multi-payer (DP / split payment with minimal transfers), plus transfer/account notes included in WhatsApp text and exported PNG receipts.
-- **Shareable receipts:** export each personal or full-group receipt as one PNG (1080px wide with automatic safe downscaling for ultra-long receipts on iOS Safari), scrollable preview, and subtle SplitDulu watermark.
+- **Shareable group receipt:** export one combined full-group receipt as a PNG (1080px wide with automatic safe downscaling for ultra-long receipts on iOS Safari), scrollable preview, and subtle SplitDulu watermark.
 - **Draft resume & recent bills:** automatically saves your active draft and up to five recent bills in the same browser.
 
 ## Calculation rules
@@ -63,7 +61,7 @@ npm test
 npm run build
 ```
 
-Browser tests cover Enter navigation, Equal/Quick/Itemized & custom portions, compound PB1, multi-payer, legacy v1 migration, AI receipt scan (mocked API), long receipts, PNG downloads, and sharing on desktop Chromium and mobile WebKit:
+Browser tests cover Enter navigation, Equal/Quick/Itemized & custom portions, compound PB1, legacy v1 migration, AI receipt scan (mocked API), long receipts, PNG downloads, and sharing on desktop Chromium and mobile WebKit:
 
 ```bash
 npx playwright install chromium webkit

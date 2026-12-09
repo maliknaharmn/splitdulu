@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Check, ChevronDown, CircleAlert, Minus, Plus, Trash2, UsersRound } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronDown, CircleAlert, Minus, Plus, Trash2 } from "lucide-react";
 
 import { MoneyInput, PercentInput, SignedMoneyInput } from "@/components/money-input";
 import { ReceiptScanner } from "@/components/receipt-scanner";
@@ -22,7 +22,6 @@ import {
   type BillDraft,
   type BillItem,
   type Charge,
-  type PayerMode,
   type ValidationError,
 } from "@/lib/bill";
 import { formatRupiah, formatSignedRupiah } from "@/lib/format";
@@ -121,7 +120,7 @@ export default function SplitPage() {
     if (focusNew) pendingParticipantFocus.current = id;
     setBill((current) => ({
       ...current,
-      participants: [...current.participants, { id, name: "", quickAmount: 0, paidAmount: 0 }],
+      participants: [...current.participants, { id, name: "", quickAmount: 0 }],
     }));
   }
 
@@ -135,7 +134,6 @@ export default function SplitPage() {
         delete nextShares[id];
         return { ...item, shares: nextShares };
       }),
-      payerId: current.payerId === id ? null : current.payerId,
     }));
   }
 
@@ -183,30 +181,6 @@ export default function SplitPage() {
       shares: allSelected
         ? {}
         : Object.fromEntries(bill.participants.map((person) => [person.id, 1])),
-    }));
-  }
-
-  function setPayerMode(mode: PayerMode) {
-    setBill((current) => {
-      if (mode === "single") {
-        return {
-          ...current,
-          payerMode: "single",
-          payerId: current.payerId ?? current.participants[0]?.id ?? null,
-        };
-      }
-      return { ...current, payerMode: mode };
-    });
-  }
-
-  function assignRemainingPayment(personId: string) {
-    const othersPaid = bill.participants
-      .filter((person) => person.id !== personId)
-      .reduce((sum, person) => sum + person.paidAmount, 0);
-    const remaining = Math.max(0, result.total - othersPaid);
-    setBill((current) => ({
-      ...current,
-      participants: current.participants.map((person) => (person.id === personId ? { ...person, paidAmount: remaining } : person)),
     }));
   }
 
@@ -623,96 +597,6 @@ export default function SplitPage() {
             </div>
 
             <FieldErrors errors={result.errors} fields={["discount", "tax", "service", "charges", "extraFee", "rounding"]} />
-          </CardContent></Card>
-
-          <Card><CardContent>
-            <SectionHeading number="04" title="Siapa yang bayar?" description="Opsional. Kosongkan jika baru mau cek bagian masing-masing sebelum bayar ke kasir." />
-            <div className="grid grid-cols-3 gap-2">
-              {([
-                ["none", "Belum ada"],
-                ["single", "1 orang"],
-                ["multi", "Patungan / DP"],
-              ] as const).map(([mode, label]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  aria-pressed={bill.payerMode === mode}
-                  onClick={() => setPayerMode(mode)}
-                  className={`min-h-11 rounded-[14px] border px-3 text-xs font-bold transition-colors ${
-                    bill.payerMode === mode
-                      ? "border-[#B4E15D] bg-[#C8F269] text-[#171B16]"
-                      : "border-[#DDE4D6] bg-white text-[#687064]"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            {bill.payerMode === "single" && (
-              <div className="relative mt-4">
-                <UsersRound className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-[#687064]" />
-                <select
-                  value={bill.payerId ?? ""}
-                  onChange={(event) => setBill((current) => ({ ...current, payerId: event.target.value || null }))}
-                  aria-label="Siapa yang bayar"
-                  className="h-12 w-full appearance-none rounded-[14px] border border-[#DDE4D6] bg-white pr-4 pl-11 text-sm font-bold outline-none focus-visible:ring-2 focus-visible:ring-[#98C23E]"
-                >
-                  <option value="">Pilih yang bayar dulu</option>
-                  {bill.participants.map((person, index) => (
-                    <option key={person.id} value={person.id}>{personLabel(index)}</option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {bill.payerMode === "multi" && (
-              <div className="mt-4 space-y-3">
-                {bill.participants.map((person, index) => (
-                  <div key={person.id} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_auto] items-center gap-2">
-                    <label htmlFor={`paid-${person.id}`} className="truncate text-xs font-bold">{personLabel(index)}</label>
-                    <MoneyInput
-                      id={`paid-${person.id}`}
-                      value={person.paidAmount}
-                      onValueChange={(value) => setBill((current) => ({
-                        ...current,
-                        participants: current.participants.map((entry) => (entry.id === person.id ? { ...entry, paidAmount: value ?? 0 } : entry)),
-                      }))}
-                    />
-                    <Button type="button" variant="outline" size="sm" onClick={() => assignRemainingPayment(person.id)}>Sisa</Button>
-                  </div>
-                ))}
-                <div className={`flex flex-wrap justify-between gap-2 rounded-xl p-3 text-xs font-bold ${
-                  result.checks.paidDifference === 0 && result.total > 0
-                    ? "bg-[#EEF9DE] text-[#4C8126]"
-                    : "bg-[#FFF1EF] text-[#B13A30]"
-                }`}>
-                  <span>Total dibayar {formatRupiah(result.checks.paidTotal)}</span>
-                  <span>
-                    {result.checks.paidDifference === 0 && result.total > 0
-                      ? "Sudah pas dengan total"
-                      : result.checks.paidDifference === null
-                        ? "Belum lengkap"
-                        : `${result.checks.paidDifference < 0 ? "Kurang" : "Lebih"} ${formatRupiah(Math.abs(result.checks.paidDifference))}`}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {bill.payerMode !== "none" && (
-              <div className="mt-4">
-                <label className="field-label" htmlFor="payment-note">Catatan transfer / rekening <span className="font-medium text-[#98A393]">(opsional)</span></label>
-                <Input
-                  id="payment-note"
-                  value={bill.paymentNote}
-                  maxLength={120}
-                  placeholder="Contoh: BCA 1234567 a.n. Malik / GoPay 0812xxx"
-                  onChange={(event) => setBill((current) => ({ ...current, paymentNote: event.target.value }))}
-                />
-              </div>
-            )}
-
-            <FieldErrors errors={result.errors} fields={["payer"]} />
           </CardContent></Card>
 
           <Card className="border-[#D8E8BE] bg-[#F3F9E9]"><CardContent>

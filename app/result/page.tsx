@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Check, CheckCheck, ChevronDown, Copy, ReceiptText, Share2, UsersRound } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, Copy, Share2 } from "lucide-react";
 
 import { ReceiptDialog } from "@/components/receipt-dialog";
 import { SiteHeader } from "@/components/site-header";
@@ -30,11 +30,10 @@ async function copyText(value: string) {
 
 export default function ResultPage() {
   const router = useRouter();
-  const { bill, hydrated, updateBill } = useBill();
+  const { bill, hydrated } = useBill();
   const result = React.useMemo(() => calculateBill(bill), [bill]);
-  const [selection, setSelection] = React.useState<string | null>(null);
+  const [receiptOpen, setReceiptOpen] = React.useState(false);
   const [copyStatus, setCopyStatus] = React.useState("");
-  const payer = bill.payerMode === "single" ? result.people.find((person) => person.id === bill.payerId) : null;
 
   React.useEffect(() => {
     if (hydrated && !result.canProceed) router.replace("/split");
@@ -46,16 +45,6 @@ export default function ResultPage() {
       setCopyStatus(detailed ? "Rincian lengkap disalin. Tinggal paste ke WhatsApp." : "Ringkasan disalin. Tinggal paste ke WhatsApp.");
     } catch {
       setCopyStatus("Tidak bisa menyalin otomatis. Coba lagi dari browser yang mendukung clipboard.");
-    }
-  }
-
-  async function handleCopyNote() {
-    if (!bill.paymentNote.trim()) return;
-    try {
-      await copyText(bill.paymentNote.trim());
-      setCopyStatus("Info transfer disalin.");
-    } catch {
-      setCopyStatus("Info transfer belum berhasil disalin.");
     }
   }
 
@@ -107,19 +96,11 @@ export default function ResultPage() {
         <div className="space-y-3">
           {result.people.map((person, index) => (
             <Card key={person.id}><CardContent className="p-4 sm:p-5">
-              <div className="flex items-start gap-3">
+              <div className="flex items-center gap-3">
                 <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[#EBE7F7] text-xs font-extrabold text-[#4F4774]">{String(index + 1).padStart(2, "0")}</div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <div className="break-words text-sm font-extrabold">{person.name}</div>
-                      {bill.payerMode === "single" && person.id === bill.payerId && (
-                        <span className="mt-1 inline-block rounded-full bg-[#EAF7D2] px-2 py-1 text-[10px] font-bold text-[#4C8126]">Bayar dulu</span>
-                      )}
-                      {bill.payerMode === "multi" && person.paid > 0 && (
-                        <span className="mt-1 inline-block rounded-full bg-[#EAF7D2] px-2 py-1 text-[10px] font-bold text-[#4C8126]">Bayar {formatRupiah(person.paid)}</span>
-                      )}
-                    </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="break-words text-sm font-extrabold">{person.name}</div>
                     <div className="text-right text-xl font-extrabold tracking-[-0.05em] tabular-nums">{formatRupiah(person.total)}</div>
                   </div>
                 </div>
@@ -150,81 +131,20 @@ export default function ResultPage() {
                   {result.rounding !== 0 && <div className="flex justify-between"><span className="text-[#687064]">Pembulatan</span><span className="font-semibold tabular-nums">{formatSignedRupiah(person.rounding)}</span></div>}
                 </div>
               </details>
-              <Button type="button" size="sm" variant="ghost" className="mt-2 px-0 text-[#4C8126] hover:bg-transparent" onClick={() => setSelection(person.id)}>
-                <ReceiptText className="size-4" /> Lihat struk {person.name} <ArrowRight className="size-3.5" />
-              </Button>
             </CardContent></Card>
           ))}
-        </div>
-
-        <div className="mt-6 overflow-hidden rounded-[26px] bg-[#171B16] p-5 text-white sm:p-7">
-          <div className="flex items-start gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-[#C8F269] text-[#171B16]"><CheckCheck className="size-5" /></span>
-            <div className="min-w-0 flex-1">
-              <div className="eyebrow text-[#C8F269]">Who paid?</div>
-              <h2 className="mt-1 text-lg font-extrabold tracking-[-0.04em]">
-                {bill.payerMode === "single" && payer
-                  ? `Transfer ke ${payer.name}`
-                  : bill.payerMode === "multi"
-                    ? "Rincian transfer patungan"
-                    : "Belum ada yang dipilih bayar dulu"}
-              </h2>
-            </div>
-          </div>
-
-          {bill.payerMode === "none" ? (
-            <div className="mt-5 border-t border-white/10 pt-5">
-              <p className="text-xs leading-5 font-medium text-[#C8D0C6]">Pilih siapa yang talangin untuk langsung lihat nominal transfer ke dia:</p>
-              <div className="relative mt-3">
-                <UsersRound className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-[#9AA496]" />
-                <select
-                  aria-label="Pilih pembayar cepat"
-                  value=""
-                  onChange={(event) => {
-                    if (!event.target.value) return;
-                    updateBill((current) => ({ ...current, payerMode: "single", payerId: event.target.value }));
-                  }}
-                  className="h-12 w-full appearance-none rounded-[14px] border border-white/15 bg-white/10 pr-4 pl-11 text-sm font-bold text-white outline-none focus-visible:ring-2 focus-visible:ring-[#C8F269]"
-                >
-                  <option value="" className="text-[#171B16]">Pilih yang bayar dulu...</option>
-                  {result.people.map((person) => (
-                    <option key={person.id} value={person.id} className="text-[#171B16]">{person.name}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          ) : (
-            <>
-              <div className="mt-5 divide-y divide-white/10 border-t border-white/10">
-                {result.settlements.length ? result.settlements.map((settlement) => (
-                  <div key={`${settlement.fromId}-${settlement.toId}`} className="flex items-center justify-between gap-4 py-4 text-sm">
-                    <span className="min-w-0 break-words font-medium text-[#DCE5D8]">{settlement.fromName} <ArrowRight className="mx-1 inline size-3.5" /> {settlement.toName}</span>
-                    <span className="shrink-0 font-extrabold tabular-nums">{formatRupiah(settlement.amount)}</span>
-                  </div>
-                )) : (
-                  <p className="py-5 text-sm font-medium text-[#DCE5D8]">Tidak ada transfer yang perlu dilakukan.</p>
-                )}
-              </div>
-              {bill.paymentNote.trim() && (
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white/10 px-4 py-3 text-xs">
-                  <span className="font-medium text-[#DCE5D8]">Info transfer: <strong className="font-bold text-white">{bill.paymentNote.trim()}</strong></span>
-                  <button type="button" onClick={handleCopyNote} className="font-bold text-[#C8F269] underline underline-offset-4 hover:text-white">Copy info</button>
-                </div>
-              )}
-            </>
-          )}
         </div>
 
         <div className="mt-8 rounded-[24px] border border-[#DEE5D8] bg-white p-5 sm:p-6">
           <div className="eyebrow text-[#799246]">Bagikan hasilnya</div>
           <h2 className="mt-2 text-xl font-extrabold tracking-[-0.05em]">Tinggal kirim ke grup.</h2>
-          <p className="mt-2 text-xs leading-5 font-medium text-[#8A9586]">Copy teks untuk WhatsApp, atau kirim struk gambar dengan watermark kecil SplitDulu.</p>
+          <p className="mt-2 text-xs leading-5 font-medium text-[#8A9586]">Copy teks untuk WhatsApp, atau download/share 1 gambar struk lengkap untuk semua orang.</p>
           <div className={`mt-5 grid gap-3 ${bill.mode === "itemized" ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
             <Button type="button" size="lg" onClick={() => handleCopy(false)}><Copy className="size-4" /> Copy untuk WhatsApp</Button>
             {bill.mode === "itemized" && (
               <Button type="button" size="lg" variant="outline" onClick={() => handleCopy(true)}><Copy className="size-4" /> Copy + rincian item</Button>
             )}
-            <Button type="button" size="lg" variant="lime" onClick={() => setSelection("full")}><Share2 className="size-4" /> Struk semua orang</Button>
+            <Button type="button" size="lg" variant="lime" onClick={() => setReceiptOpen(true)}><Share2 className="size-4" /> Struk semua orang</Button>
           </div>
           {copyStatus && <p role="status" className="mt-3 text-xs font-semibold text-[#4C8126]">{copyStatus}</p>}
         </div>
@@ -234,7 +154,7 @@ export default function ResultPage() {
           <button type="button" className="text-[#687064] underline underline-offset-4 hover:text-[#171B16]" onClick={() => router.push("/")}>Kembali ke beranda</button>
         </div>
       </div>
-      <ReceiptDialog bill={bill} result={result} selection={selection} onClose={() => setSelection(null)} />
+      <ReceiptDialog bill={bill} result={result} open={receiptOpen} onClose={() => setReceiptOpen(false)} />
     </main>
   );
 }

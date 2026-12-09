@@ -10,13 +10,12 @@ import {
   type BillItem,
   type Charge,
   type ExtraFee,
-  type PayerMode,
   type TaxBasis,
 } from "./bill";
 
 export const STORAGE_KEY = "splitdulu:v1";
 
-type PersistedStateV2 = { version: 2; draft: BillDraft; recent: BillDraft[] };
+type PersistedStateV3 = { version: 3; draft: BillDraft; recent: BillDraft[] };
 type ReadResult = { draft: BillDraft | null; recent: BillDraft[]; error: string | null };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -50,43 +49,84 @@ function isSharesMap(value: unknown): value is Record<string, number> {
   );
 }
 
-export function isBillDraft(value: unknown): value is BillDraft {
-  if (!isRecord(value)) return false;
-  if (typeof value.id !== "string" || value.id.length > 100 || typeof value.title !== "string" || value.title.length > 100) return false;
-  if (value.mode !== "equal" && value.mode !== "quick" && value.mode !== "itemized") return false;
-  if (!Array.isArray(value.participants) || value.participants.length > MAX_PARTICIPANTS || !Array.isArray(value.items) || value.items.length > MAX_ITEMS) return false;
-  if (!isMoney(value.equalSubtotal, MAX_SUBTOTAL) || !isCharge(value.discount) || !isCharge(value.service) || !isCharge(value.tax)) return false;
-  if (value.taxBasis !== "after_service" && value.taxBasis !== "subtotal_after_discount") return false;
-  if (!isExtraFee(value.extraFee)) return false;
-  if (typeof value.rounding !== "number" || !Number.isSafeInteger(value.rounding) || Math.abs(value.rounding) > MAX_ROUNDING) return false;
-  if (value.payerMode !== "none" && value.payerMode !== "single" && value.payerMode !== "multi") return false;
-  if (value.payerId !== null && (typeof value.payerId !== "string" || value.payerId.length > 100)) return false;
-  if (typeof value.paymentNote !== "string" || value.paymentNote.length > 160) return false;
-  if (value.receiptTotal !== null && !isMoney(value.receiptTotal, MAX_SUBTOTAL)) return false;
-  if (typeof value.createdAt !== "string" || typeof value.updatedAt !== "string" || Number.isNaN(Date.parse(value.createdAt)) || Number.isNaN(Date.parse(value.updatedAt))) return false;
+function parseModernBill(value: unknown): BillDraft | null {
+  if (!isRecord(value)) return null;
+  if (typeof value.id !== "string" || value.id.length > 100 || typeof value.title !== "string" || value.title.length > 100) return null;
+  if (value.mode !== "equal" && value.mode !== "quick" && value.mode !== "itemized") return null;
+  if (!Array.isArray(value.participants) || value.participants.length > MAX_PARTICIPANTS || !Array.isArray(value.items) || value.items.length > MAX_ITEMS) return null;
+  if (!isMoney(value.equalSubtotal, MAX_SUBTOTAL) || !isCharge(value.discount) || !isCharge(value.service) || !isCharge(value.tax)) return null;
+  if (value.taxBasis !== "after_service" && value.taxBasis !== "subtotal_after_discount") return null;
+  if (!isExtraFee(value.extraFee)) return null;
+  if (typeof value.rounding !== "number" || !Number.isSafeInteger(value.rounding) || Math.abs(value.rounding) > MAX_ROUNDING) return null;
+  if (value.receiptTotal !== null && !isMoney(value.receiptTotal, MAX_SUBTOTAL)) return null;
+  if (typeof value.createdAt !== "string" || typeof value.updatedAt !== "string" || Number.isNaN(Date.parse(value.createdAt)) || Number.isNaN(Date.parse(value.updatedAt))) return null;
 
-  const participantsValid = value.participants.every((participant) => isRecord(participant) &&
-    typeof participant.id === "string" && participant.id.length <= 100 &&
-    typeof participant.name === "string" && participant.name.length <= 60 &&
-    isMoney(participant.quickAmount) &&
-    isMoney(participant.paidAmount, MAX_SUBTOTAL));
+  const participants: BillDraft["participants"] = [];
+  for (const participant of value.participants) {
+    if (
+      !isRecord(participant) ||
+      typeof participant.id !== "string" || participant.id.length > 100 ||
+      typeof participant.name !== "string" || participant.name.length > 60 ||
+      !isMoney(participant.quickAmount)
+    ) {
+      return null;
+    }
+    participants.push({
+      id: participant.id,
+      name: participant.name,
+      quickAmount: participant.quickAmount,
+    });
+  }
 
-  const itemsValid = value.items.every((item) => isRecord(item) &&
-    typeof item.id === "string" && item.id.length <= 100 &&
-    typeof item.name === "string" && item.name.length <= 100 &&
-    isMoney(item.unitPrice) && isMoney(item.quantity, 99) &&
-    isSharesMap(item.shares));
+  const items: BillItem[] = [];
+  for (const item of value.items) {
+    if (
+      !isRecord(item) ||
+      typeof item.id !== "string" || item.id.length > 100 ||
+      typeof item.name !== "string" || item.name.length > 100 ||
+      !isMoney(item.unitPrice) || !isMoney(item.quantity, 99) ||
+      !isSharesMap(item.shares)
+    ) {
+      return null;
+    }
+    items.push({
+      id: item.id,
+      name: item.name,
+      unitPrice: item.unitPrice,
+      quantity: item.quantity,
+      shares: item.shares,
+    });
+  }
 
-  return participantsValid && itemsValid;
+  return {
+    id: value.id,
+    title: value.title,
+    mode: value.mode,
+    participants,
+    equalSubtotal: value.equalSubtotal,
+    items,
+    discount: value.discount,
+    service: value.service,
+    tax: value.tax,
+    taxBasis: value.taxBasis,
+    extraFee: value.extraFee,
+    rounding: value.rounding,
+    receiptTotal: value.receiptTotal,
+    createdAt: value.createdAt,
+    updatedAt: value.updatedAt,
+  };
 }
 
-function migrateLegacyBill(value: unknown): BillDraft | null {
+export function isBillDraft(value: unknown): value is BillDraft {
+  return parseModernBill(value) !== null;
+}
+
+function migrateLegacyV1Bill(value: unknown): BillDraft | null {
   if (!isRecord(value)) return null;
   if (typeof value.id !== "string" || value.id.length > 100 || typeof value.title !== "string" || value.title.length > 100) return null;
   if (value.mode !== "quick" && value.mode !== "itemized") return null;
   if (!Array.isArray(value.participants) || value.participants.length > MAX_PARTICIPANTS || !Array.isArray(value.items) || value.items.length > MAX_ITEMS) return null;
   if (!isMoney(value.quickSubtotal, MAX_SUBTOTAL) || !isMoney(value.discount) || !isCharge(value.tax) || !isCharge(value.service)) return null;
-  if (value.payerId !== null && (typeof value.payerId !== "string" || value.payerId.length > 100)) return null;
   if (typeof value.createdAt !== "string" || typeof value.updatedAt !== "string" || Number.isNaN(Date.parse(value.createdAt)) || Number.isNaN(Date.parse(value.updatedAt))) return null;
 
   const participants: BillDraft["participants"] = [];
@@ -98,7 +138,6 @@ function migrateLegacyBill(value: unknown): BillDraft | null {
       id: participant.id,
       name: participant.name,
       quickAmount: participant.quickAmount,
-      paidAmount: 0,
     });
   }
 
@@ -125,7 +164,6 @@ function migrateLegacyBill(value: unknown): BillDraft | null {
     });
   }
 
-  const payerMode: PayerMode = value.payerId ? "single" : "none";
   const taxBasis: TaxBasis = "subtotal_after_discount";
 
   return {
@@ -141,9 +179,6 @@ function migrateLegacyBill(value: unknown): BillDraft | null {
     taxBasis,
     extraFee: { label: "Ongkir / Biaya lain", amount: 0, splitBy: "equal" },
     rounding: 0,
-    payerMode,
-    payerId: value.payerId,
-    paymentNote: "",
     receiptTotal: null,
     createdAt: value.createdAt,
     updatedAt: value.updatedAt,
@@ -151,8 +186,8 @@ function migrateLegacyBill(value: unknown): BillDraft | null {
 }
 
 function parseBill(value: unknown, version: number): BillDraft | null {
-  if (version === 2) return isBillDraft(value) ? value : null;
-  if (version === 1) return migrateLegacyBill(value);
+  if (version === 3 || version === 2) return parseModernBill(value);
+  if (version === 1) return migrateLegacyV1Bill(value);
   return null;
 }
 
@@ -161,7 +196,7 @@ export function readPersistedState(): ReadResult {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return { draft: null, recent: [], error: null };
     const value: unknown = JSON.parse(raw);
-    if (!isRecord(value) || (value.version !== 1 && value.version !== 2)) {
+    if (!isRecord(value) || (value.version !== 1 && value.version !== 2 && value.version !== 3)) {
       return { draft: null, recent: [], error: null };
     }
     const version = value.version;
@@ -180,7 +215,7 @@ export function readPersistedState(): ReadResult {
 }
 
 export function writePersistedState(draft: BillDraft, recent: BillDraft[]): string | null {
-  const value: PersistedStateV2 = { version: 2, draft, recent: recent.slice(0, 5) };
+  const value: PersistedStateV3 = { version: 3, draft, recent: recent.slice(0, 5) };
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
     return null;

@@ -21,24 +21,23 @@ describe("Indonesian inputs and formatting", () => {
     expect(parsePercentInput("10.123")).toBeNull();
   });
 
-  it("builds concise and detailed WhatsApp summaries with payment note", () => {
+  it("builds concise and detailed WhatsApp summaries", () => {
     const bill = createBlankBill("wa");
     bill.title = "Kopi sore";
     bill.mode = "itemized";
     bill.participants[0].name = "Malik";
     bill.participants[1].name = "Fadel";
     bill.items = [{ id: "1", name: "Es Kopi", unitPrice: 20_000, quantity: 3, shares: { "person-1": 2, "person-2": 1 } }];
-    bill.payerMode = "single";
-    bill.payerId = "person-2";
-    bill.paymentNote = "BCA 123456 a.n. Fadel";
     const result = calculateBill(bill);
 
     const shortText = buildWhatsAppText(bill, result);
-    expect(shortText).toContain("BCA 123456 a.n. Fadel");
+    expect(shortText).toContain("*SplitDulu — Kopi sore*");
+    expect(shortText).toContain("• Malik: *Rp40.000*");
+    expect(shortText).toContain("• Fadel: *Rp20.000*");
     expect(shortText).not.toContain("Es Kopi");
 
     const detailedText = buildWhatsAppText(bill, result, { detailed: true });
     expect(detailedText).toContain("Es Kopi (2 dari 3 porsi)");
-    expect(detailedText).toContain("Malik → Fadel: Rp40.000");
+    expect(detailedText).toContain("Dihitung dengan SplitDulu");
   });
 });

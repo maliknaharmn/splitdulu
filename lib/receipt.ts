@@ -1,26 +1,18 @@
-import { billTitle, extraFeeLabel, type BillCalculation, type BillDraft, type PersonBreakdown } from "./bill";
+import { billTitle, extraFeeLabel, type BillCalculation, type BillDraft } from "./bill";
 import { formatDate, formatRupiah, formatSignedRupiah } from "./format";
 import {
   FULL_LINE_HEIGHT,
   FULL_SECTION_HEADER,
-  fullHeaderBannerLines,
-  PERSONAL_FIRST_BASELINE,
-  PERSONAL_LINE_HEIGHT,
-  personalSummaryRows,
-  personalTransferLines,
   planFullReceipt,
-  planPersonalReceipt,
   receiptLines,
   type FullReceiptPlan,
   type FullReceiptSection,
-  type PersonalReceiptPlan,
 } from "./receipt-plan";
 
 export const RECEIPT_WIDTH = 1080;
 // Keep total canvas pixels safely below iOS Safari's 16,777,216 px ceiling.
 export const MAX_CANVAS_AREA = 15_000_000;
 
-export type ReceiptSelection = "full" | string;
 export type RenderedReceipt = { blob: Blob; width: number; height: number };
 
 const ink = "#171B16";
@@ -166,59 +158,8 @@ function drawFullSection(context: CanvasRenderingContext2D, bill: BillDraft, res
 function drawFull(context: CanvasRenderingContext2D, bill: BillDraft, result: BillCalculation, plan: FullReceiptPlan) {
   text(context, "TOTAL TAGIHAN", 142, 406, 20, 800, muted);
   fittedText(context, formatRupiah(result.total), 142, 490, 796);
-  const bannerLines = fullHeaderBannerLines(bill, result);
-  if (bannerLines.length > 0) {
-    const bannerHeight = bannerLines.length === 1 ? 56 : 86;
-    roundedRect(context, 142, 521, 796, bannerHeight, 18, "#EAF7D2");
-    text(context, bannerLines[0], 166, 557, 22, 700, "#385D1B", 744);
-    if (bannerLines[1]) {
-      text(context, bannerLines[1], 166, 588, 18, 600, "#4C6E2A", 744);
-    }
-  }
   text(context, "RINCIAN PER ORANG", 142, plan.firstTop - 16, 19, 800, muted);
   plan.sections.forEach((section) => drawFullSection(context, bill, result, section, plan.hasExtraSummaryRow));
-}
-
-function drawPersonal(context: CanvasRenderingContext2D, bill: BillDraft, result: BillCalculation, person: PersonBreakdown, plan: PersonalReceiptPlan) {
-  text(context, "BAGIAN UNTUK", 142, 407, 20, 800, muted);
-  text(context, person.name, 142, 458, 48, 800, ink, 796);
-  fittedText(context, formatRupiah(person.total), 142, 542, 796, 78);
-  line(context, 142, 584, 796);
-  text(context, bill.mode === "itemized" ? "PESANANMU" : "NOMINAL DASAR", 142, 628, 19, 800, muted);
-
-  const entries = receiptLines(bill, person);
-  entries.forEach((entry, index) => {
-    const y = PERSONAL_FIRST_BASELINE + index * PERSONAL_LINE_HEIGHT;
-    const amountText = formatRupiah(entry.amount);
-    font(context, 22, 700);
-    const amountWidth = context.measureText(amountText).width;
-    const availableWidth = Math.max(80, 796 - amountWidth - 24);
-    text(context, entry.name, 142, y, 22, 600, ink, availableWidth);
-    text(context, entry.formula, 142, y + 18, 15, 500, muted, availableWidth);
-    text(context, amountText, 938, y + 6, 22, 700, ink, undefined, "right");
-  });
-
-  line(context, 142, plan.summaryTop, 796);
-  const rows = personalSummaryRows(bill, result, person);
-  rows.forEach((row, index) => {
-    const y = plan.summaryTop + 29 + index * 28;
-    const display = row.signed
-      ? formatSignedRupiah(row.value)
-      : row.value < 0
-        ? `−${formatRupiah(Math.abs(row.value))}`
-        : formatRupiah(row.value);
-    text(context, row.label, 142, y, 20, 600, muted, 480);
-    text(context, display, 938, y, 20, 700, ink, undefined, "right");
-  });
-
-  const transferLines = personalTransferLines(bill, result, person);
-  if (plan.payerBoxTop !== null && transferLines.length > 0) {
-    const boxHeight = 30 + transferLines.length * 30;
-    roundedRect(context, 142, plan.payerBoxTop, 796, boxHeight, 18, "#EAF7D2");
-    transferLines.forEach((entry, index) => {
-      text(context, entry, 166, plan.payerBoxTop! + 36 + index * 30, index === 0 ? 21 : 18, index === 0 ? 700 : 600, "#385D1B", 744);
-    });
-  }
 }
 
 export function canvasDimensionsFor(logicalHeight: number): { width: number; height: number; scale: number } {
@@ -234,18 +175,15 @@ export function canvasDimensionsFor(logicalHeight: number): { width: number; hei
   };
 }
 
-export async function renderReceipt(bill: BillDraft, result: BillCalculation, selection: ReceiptSelection): Promise<RenderedReceipt> {
+export async function renderReceipt(bill: BillDraft, result: BillCalculation): Promise<RenderedReceipt> {
   if (!result.canProceed) throw new Error("Bill belum siap untuk dibagikan.");
-  const person = selection === "full" ? null : result.people.find((entry) => entry.id === selection);
-  if (selection !== "full" && !person) throw new Error("Orang untuk struk tidak ditemukan.");
   await Promise.all([
     document.fonts.load("500 32px Montserrat"),
     document.fonts.load("700 32px Montserrat"),
     document.fonts.load("800 82px Montserrat"),
   ]);
-  const fullPlan = person ? null : planFullReceipt(bill, result);
-  const personalPlan = person ? planPersonalReceipt(bill, result, person) : null;
-  const logicalHeight = personalPlan?.height ?? fullPlan!.height;
+  const fullPlan = planFullReceipt(bill, result);
+  const logicalHeight = fullPlan.height;
   const { width, height, scale } = canvasDimensionsFor(logicalHeight);
 
   const canvas = document.createElement("canvas");
@@ -259,8 +197,7 @@ export async function renderReceipt(bill: BillDraft, result: BillCalculation, se
     context.scale(scale, scale);
   }
   drawBase(context, bill, logicalHeight);
-  if (person && personalPlan) drawPersonal(context, bill, result, person, personalPlan);
-  else if (fullPlan) drawFull(context, bill, result, fullPlan);
+  drawFull(context, bill, result, fullPlan);
   drawWatermark(context, logicalHeight);
   if (scale < 1) {
     context.restore();
@@ -272,9 +209,8 @@ export async function renderReceipt(bill: BillDraft, result: BillCalculation, se
   return { blob, width, height };
 }
 
-export function receiptFileName(bill: BillDraft, result: BillCalculation, selection: ReceiptSelection): string {
-  const name = selection === "full" ? billTitle(bill) : result.people.find((person) => person.id === selection)?.name || "personal";
-  const slug = name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "bill";
+export function receiptFileName(bill: BillDraft): string {
+  const slug = billTitle(bill).normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "bill";
   return `splitdulu-${slug}.png`;
 }
 

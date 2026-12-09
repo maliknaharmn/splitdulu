@@ -6,15 +6,13 @@ function validQuickBill(): BillDraft {
   const bill = createBlankBill("test");
   bill.mode = "quick";
   bill.participants = [
-    { id: "a", name: "Malik", quickAmount: 31_000, paidAmount: 0 },
-    { id: "b", name: "Fadel", quickAmount: 45_000, paidAmount: 0 },
+    { id: "a", name: "Malik", quickAmount: 31_000 },
+    { id: "b", name: "Fadel", quickAmount: 45_000 },
   ];
   bill.discount = { kind: "amount", value: 22_600 };
   bill.tax = { kind: "percent", value: 1_000 };
   bill.service = { kind: "percent", value: 500 };
   bill.taxBasis = "subtotal_after_discount";
-  bill.payerMode = "single";
-  bill.payerId = "b";
   return bill;
 }
 
@@ -24,10 +22,10 @@ describe("calculation engine", () => {
     expect(allocate(2, [1, 1, 1])).toEqual([1, 1, 0]);
   });
 
-  it("supports equal split mode with optional payer and fallback names", () => {
+  it("supports equal split mode with fallback names", () => {
     const bill = createBlankBill("equal");
     bill.mode = "equal";
-    bill.participants.push({ id: "person-3", name: "", quickAmount: 0, paidAmount: 0 });
+    bill.participants.push({ id: "person-3", name: "", quickAmount: 0 });
     bill.equalSubtotal = 100_000;
     const result = calculateBill(bill);
     expect(result.canProceed).toBe(true);
@@ -38,7 +36,6 @@ describe("calculation engine", () => {
       ["Orang 2", 33_333],
       ["Orang 3", 33_333],
     ]);
-    expect(result.settlements).toEqual([]);
   });
 
   it("auto-computes subtotal in quick mode without forcing a separate subtotal input", () => {
@@ -47,7 +44,6 @@ describe("calculation engine", () => {
     expect(result.subtotal).toBe(76_000);
     expect(result.total).toBe(61_410);
     expect(result.people.map((person) => person.total)).toEqual([25_049, 36_361]);
-    expect(result.settlements).toMatchObject([{ fromName: "Malik", toName: "Fadel", amount: 25_049 }]);
     expect(result.people.reduce((sum, person) => sum + person.total, 0)).toBe(result.total);
   });
 
@@ -74,9 +70,9 @@ describe("calculation engine", () => {
     const bill = createBlankBill("gofood");
     bill.mode = "quick";
     bill.participants = [
-      { id: "a", name: "Malik", quickAmount: 60_000, paidAmount: 0 },
-      { id: "b", name: "Fadel", quickAmount: 40_000, paidAmount: 0 },
-      { id: "c", name: "Adit", quickAmount: 0, paidAmount: 0 },
+      { id: "a", name: "Malik", quickAmount: 60_000 },
+      { id: "b", name: "Fadel", quickAmount: 40_000 },
+      { id: "c", name: "Adit", quickAmount: 0 },
     ];
     bill.discount = { kind: "percent", value: 2_000 };
     bill.extraFee = { label: "Ongkir + Aplikasi", amount: 15_000, splitBy: "equal" };
@@ -98,9 +94,9 @@ describe("calculation engine", () => {
     const bill = createBlankBill("weighted");
     bill.mode = "itemized";
     bill.participants = [
-      { id: "a", name: "Malik", quickAmount: 0, paidAmount: 0 },
-      { id: "b", name: "Fadel", quickAmount: 0, paidAmount: 0 },
-      { id: "c", name: "Adit", quickAmount: 0, paidAmount: 0 },
+      { id: "a", name: "Malik", quickAmount: 0 },
+      { id: "b", name: "Fadel", quickAmount: 0 },
+      { id: "c", name: "Adit", quickAmount: 0 },
     ];
     bill.items = [
       { id: "tea", name: "Es Teh", unitPrice: 10_000, quantity: 3, shares: { a: 2, b: 1 } },
@@ -111,29 +107,6 @@ describe("calculation engine", () => {
     expect(result.subtotal).toBe(40_000);
     expect(result.people.map((person) => person.total)).toEqual([23_334, 13_333, 3_333]);
     expect(result.people[0].itemShares[0]).toMatchObject({ shareWeight: 2, totalWeight: 3, ownerCount: 2, amount: 20_000 });
-  });
-
-  it("computes minimal balanced transfers for multi-payer bills (DP / split payment)", () => {
-    const bill = createBlankBill("multi");
-    bill.mode = "quick";
-    bill.participants = [
-      { id: "a", name: "Malik", quickAmount: 100_000, paidAmount: 200_000 },
-      { id: "b", name: "Fadel", quickAmount: 100_000, paidAmount: 150_000 },
-      { id: "c", name: "Adit", quickAmount: 150_000, paidAmount: 0 },
-    ];
-    bill.payerMode = "multi";
-    const result = calculateBill(bill);
-    expect(result.canProceed).toBe(true);
-    expect(result.checks.paidDifference).toBe(0);
-    expect(result.settlements).toEqual([
-      { fromId: "c", fromName: "Adit", toId: "a", toName: "Malik", amount: 100_000 },
-      { fromId: "c", fromName: "Adit", toId: "b", toName: "Fadel", amount: 50_000 },
-    ]);
-
-    bill.participants[1].paidAmount = 100_000;
-    const mismatch = calculateBill(bill);
-    expect(mismatch.canProceed).toBe(false);
-    expect(mismatch.checks.paidDifference).toBe(-50_000);
   });
 
   it("uses gross proportions for fixed charges after full discount", () => {
@@ -178,7 +151,6 @@ describe("calculation engine", () => {
       expect(result.canProceed).toBe(true);
       expect(result.people.every((person) => person.total >= 0)).toBe(true);
       expect(result.people.reduce((sum, person) => sum + person.total, 0)).toBe(result.total);
-      expect(result.settlements.reduce((sum, transfer) => sum + transfer.amount, 0)).toBe(result.total - result.people[1].total);
     }
   });
 });
