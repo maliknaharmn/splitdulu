@@ -227,7 +227,7 @@ export function downloadReceipt(blob: Blob, fileName: string) {
 
 export async function copyReceiptImage(bill: BillDraft, result: BillCalculation): Promise<void> {
   if (typeof navigator === "undefined" || !navigator.clipboard?.write || typeof ClipboardItem === "undefined") {
-    throw new Error("Browser ini belum mendukung salin gambar langsung. Gunakan tombol Share struk untuk download PNG.");
+    throw new Error("Browser ini belum mendukung salin gambar langsung. Gunakan tombol Bagikan struk untuk download PNG.");
   }
 
   const blobPromise = renderReceipt(bill, result).then((rendered) => rendered.blob);
@@ -236,7 +236,7 @@ export async function copyReceiptImage(bill: BillDraft, result: BillCalculation)
     await navigator.clipboard.write([new ClipboardItem({ "image/png": blobPromise })]);
   } catch (error) {
     if (error instanceof DOMException && error.name === "NotAllowedError") {
-      throw new Error("Izin clipboard ditolak browser. Coba klik lagi atau gunakan tombol Share struk.");
+      throw new Error("Izin clipboard ditolak browser. Coba klik lagi atau gunakan tombol Bagikan struk.");
     }
     const blob = await blobPromise;
     await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);

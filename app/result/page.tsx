@@ -66,7 +66,7 @@ export default function ResultPage() {
       setCopyStatus(
         caught instanceof Error
           ? caught.message
-          : "Tidak bisa menyalin gambar otomatis. Coba gunakan tombol Share struk.",
+          : "Tidak bisa menyalin gambar otomatis. Coba gunakan tombol Bagikan struk.",
       );
     } finally {
       setCopyingImage(false);
@@ -165,11 +165,15 @@ export default function ResultPage() {
           <h2 className="mt-2 text-xl font-extrabold tracking-[-0.05em]">Struk siap dibagikan!</h2>
           <p className="mt-2 text-xs leading-5 font-medium text-[#8A9586]">Copy struk SplitBill dalam format PNG atau teks biasa, atau download/share struk lengkap untuk semua orang.</p>
           <div className="mt-5 grid gap-3 sm:grid-cols-3">
-            <Button type="button" size="lg" onClick={handleCopyText}><Copy className="size-4" /> Copy teks biasa</Button>
-            <Button type="button" size="lg" variant="outline" disabled={copyingImage} onClick={handleCopyImage}>
-              {copyingImage ? <LoaderCircle className="size-4 animate-spin" /> : <ImageIcon className="size-4" />} Copy struk PNG
+            <Button type="button" size="lg" className="min-w-0 px-4 text-sm leading-tight whitespace-normal text-center" onClick={handleCopyText}>
+              <Copy className="size-4 shrink-0" /> Copy teks biasa
             </Button>
-            <Button type="button" size="lg" variant="lime" onClick={() => setReceiptOpen(true)}><Share2 className="size-4" /> Share struk untuk semua orang</Button>
+            <Button type="button" size="lg" variant="outline" className="min-w-0 px-4 text-sm leading-tight whitespace-normal text-center" disabled={copyingImage} onClick={handleCopyImage}>
+              {copyingImage ? <LoaderCircle className="size-4 shrink-0 animate-spin" /> : <ImageIcon className="size-4 shrink-0" />} Copy struk PNG
+            </Button>
+            <Button type="button" size="lg" variant="lime" className="min-w-0 px-4 text-sm leading-tight whitespace-normal text-center" onClick={() => setReceiptOpen(true)}>
+              <Share2 className="size-4 shrink-0" /> Bagikan struk
+            </Button>
           </div>
           {copyStatus && <p role="status" className={`mt-3 text-xs font-semibold ${copyError ? "text-[#A63127]" : "text-[#4C8126]"}`}>{copyStatus}</p>}
         </div>

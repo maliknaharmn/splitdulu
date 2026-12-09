@@ -76,7 +76,7 @@ test("Enter advances through fields and opens the result and receipt", async ({ 
   await expect(result).toBeFocused();
   await result.press("Enter");
   await expect(page).toHaveURL(/\/result$/);
-  await page.getByRole("button", { name: "Share struk untuk semua orang" }).press("Enter");
+  await page.getByRole("button", { name: "Bagikan struk" }).press("Enter");
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByRole("button", { name: "Download PNG" })).toBeEnabled();
 });
@@ -229,7 +229,7 @@ test("invalid numbers and composing Enter do not advance or open results", async
 test("maximum bill downloads as one long PNG for everyone with a scrollable preview", async ({ page }) => {
   await seedBill(page, largeBill());
   await page.goto("/result");
-  await page.getByRole("button", { name: "Share struk untuk semua orang" }).click();
+  await page.getByRole("button", { name: "Bagikan struk" }).click();
   const dialog = page.getByRole("dialog");
   const download = page.getByRole("button", { name: "Download PNG" });
   await expect(download).toBeEnabled();
@@ -253,7 +253,7 @@ test("unsupported sharing downloads a single PNG and native share respects cance
     Object.defineProperty(navigator, "canShare", { configurable: true, value: undefined });
   });
   await page.goto("/result");
-  await page.getByRole("button", { name: "Share struk untuk semua orang" }).click();
+  await page.getByRole("button", { name: "Bagikan struk" }).click();
   const share = page.getByRole("button", { name: "Share gambar" });
   await expect(share).toBeEnabled();
   const downloaded = page.waitForEvent("download");
