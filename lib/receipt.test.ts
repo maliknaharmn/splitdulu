@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { calculateBill, createBlankBill } from "./bill";
-import { canvasDimensionsFor, MAX_CANVAS_AREA, renderReceipt } from "./receipt";
+import { canvasDimensionsFor, copyReceiptImage, MAX_CANVAS_AREA, renderReceipt } from "./receipt";
 
 function largeBill(participantCount = 12, itemCount = 20) {
   const bill = createBlankBill("render");
   bill.mode = "itemized";
-  bill.participants = Array.from({ length: participantCount }, (_, index) => ({ id: `person-${index}`, name: `Orang ${index + 1}`, quickAmount: 0 }));
+  bill.participants = Array.from({ length: participantCount }, (_, index) => ({ id: `person-${index}`, name: `Orang ${index + 1}` }));
   bill.items = Array.from({ length: itemCount }, (_, index) => ({
     id: `item-${index}`,
     name: `Menu ${index + 1}`,
@@ -71,6 +71,24 @@ describe("single PNG rendering", () => {
     const bill = createBlankBill();
     await expect(renderReceipt(bill, calculateBill(bill))).rejects.toThrow("Bill belum siap");
     expect(createElement).not.toHaveBeenCalled();
+  });
+
+  it("copies the rendered PNG receipt directly to the clipboard without downloading", async () => {
+    mockCanvas();
+    const write = vi.fn().mockResolvedValue(undefined);
+    class MockClipboardItem {
+      constructor(public items: Record<string, Blob | Promise<Blob>>) {}
+    }
+    vi.stubGlobal("navigator", { clipboard: { write } });
+    vi.stubGlobal("ClipboardItem", MockClipboardItem);
+
+    const bill = largeBill(2, 2);
+    await copyReceiptImage(bill, calculateBill(bill));
+    expect(write).toHaveBeenCalledTimes(1);
+    const [clipboardItems] = write.mock.calls[0];
+    expect(clipboardItems).toHaveLength(1);
+    const pngBlob = await clipboardItems[0].items["image/png"];
+    expect(pngBlob.type).toBe("image/png");
   });
 
   it("reports PNG encoding failures instead of offering a broken download", async () => {

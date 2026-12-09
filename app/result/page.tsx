@@ -2,14 +2,15 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, ChevronDown, Copy, Share2 } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, Copy, Image as ImageIcon, LoaderCircle, Share2 } from "lucide-react";
 
 import { ReceiptDialog } from "@/components/receipt-dialog";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { billTitle, calculateBill, extraFeeLabel } from "@/lib/bill";
+import { billTitle, calculateBill } from "@/lib/bill";
 import { buildWhatsAppText, formatItemShareNote, formatRupiah, formatSignedRupiah } from "@/lib/format";
+import { copyReceiptImage } from "@/lib/receipt";
 import { useBill } from "@/providers/bill-provider";
 
 async function copyText(value: string) {
@@ -33,18 +34,42 @@ export default function ResultPage() {
   const { bill, hydrated } = useBill();
   const result = React.useMemo(() => calculateBill(bill), [bill]);
   const [receiptOpen, setReceiptOpen] = React.useState(false);
+  const [copyingImage, setCopyingImage] = React.useState(false);
   const [copyStatus, setCopyStatus] = React.useState("");
+  const [copyError, setCopyError] = React.useState(false);
 
   React.useEffect(() => {
     if (hydrated && !result.canProceed) router.replace("/split");
   }, [hydrated, result.canProceed, router]);
 
-  async function handleCopy(detailed = false) {
+  async function handleCopyText() {
+    setCopyError(false);
     try {
-      await copyText(buildWhatsAppText(bill, result, { detailed }));
-      setCopyStatus(detailed ? "Rincian lengkap disalin. Tinggal paste ke WhatsApp." : "Ringkasan disalin. Tinggal paste ke WhatsApp.");
+      await copyText(buildWhatsAppText(bill, result));
+      setCopyStatus("Ringkasan disalin. Tinggal paste ke WhatsApp.");
     } catch {
+      setCopyError(true);
       setCopyStatus("Tidak bisa menyalin otomatis. Coba lagi dari browser yang mendukung clipboard.");
+    }
+  }
+
+  async function handleCopyImage() {
+    if (copyingImage) return;
+    setCopyError(false);
+    setCopyStatus("");
+    setCopyingImage(true);
+    try {
+      await copyReceiptImage(bill, result);
+      setCopyStatus("Struk (PNG) disalin. Tinggal paste ke whatsapp.");
+    } catch (caught) {
+      setCopyError(true);
+      setCopyStatus(
+        caught instanceof Error
+          ? caught.message
+          : "Tidak bisa menyalin gambar otomatis. Coba gunakan tombol Share struk.",
+      );
+    } finally {
+      setCopyingImage(false);
     }
   }
 
@@ -83,7 +108,7 @@ export default function ResultPage() {
           <div className="rounded-[20px] border border-[#E5E9DF] bg-white p-4"><div className="text-[11px] font-semibold text-[#8A9586]">Diskon</div><div className="mt-1 font-extrabold tabular-nums">−{formatRupiah(result.discount)}</div></div>
           <div className="rounded-[20px] border border-[#E5E9DF] bg-white p-4"><div className="text-[11px] font-semibold text-[#8A9586]">Service + Pajak</div><div className="mt-1 font-extrabold tabular-nums">{formatRupiah(result.service + result.tax)}</div></div>
           {result.extraFee > 0 && (
-            <div className="rounded-[20px] border border-[#E5E9DF] bg-white p-4"><div className="truncate text-[11px] font-semibold text-[#8A9586]">{extraFeeLabel(bill)}</div><div className="mt-1 font-extrabold tabular-nums">{formatRupiah(result.extraFee)}</div></div>
+            <div className="rounded-[20px] border border-[#E5E9DF] bg-white p-4"><div className="truncate text-[11px] font-semibold text-[#8A9586]">Ongkir / biaya lain</div><div className="mt-1 font-extrabold tabular-nums">{formatRupiah(result.extraFee)}</div></div>
           )}
           {result.rounding !== 0 && (
             <div className="rounded-[20px] border border-[#E5E9DF] bg-white p-4"><div className="text-[11px] font-semibold text-[#8A9586]">Pembulatan</div><div className="mt-1 font-extrabold tabular-nums">{formatSignedRupiah(result.rounding)}</div></div>
@@ -127,7 +152,7 @@ export default function ResultPage() {
                   <div className="flex justify-between"><span className="text-[#687064]">Diskon</span><span className="font-semibold tabular-nums">−{formatRupiah(person.discount)}</span></div>
                   <div className="flex justify-between"><span className="text-[#687064]">Service</span><span className="font-semibold tabular-nums">{formatRupiah(person.service)}</span></div>
                   <div className="flex justify-between"><span className="text-[#687064]">Pajak</span><span className="font-semibold tabular-nums">{formatRupiah(person.tax)}</span></div>
-                  {result.extraFee > 0 && <div className="flex justify-between"><span className="text-[#687064]">{extraFeeLabel(bill)}</span><span className="font-semibold tabular-nums">{formatRupiah(person.extraFee)}</span></div>}
+                  {result.extraFee > 0 && <div className="flex justify-between"><span className="text-[#687064]">Ongkir / biaya lain</span><span className="font-semibold tabular-nums">{formatRupiah(person.extraFee)}</span></div>}
                   {result.rounding !== 0 && <div className="flex justify-between"><span className="text-[#687064]">Pembulatan</span><span className="font-semibold tabular-nums">{formatSignedRupiah(person.rounding)}</span></div>}
                 </div>
               </details>
@@ -137,16 +162,16 @@ export default function ResultPage() {
 
         <div className="mt-8 rounded-[24px] border border-[#DEE5D8] bg-white p-5 sm:p-6">
           <div className="eyebrow text-[#799246]">Bagikan hasilnya</div>
-          <h2 className="mt-2 text-xl font-extrabold tracking-[-0.05em]">Tinggal kirim ke grup.</h2>
-          <p className="mt-2 text-xs leading-5 font-medium text-[#8A9586]">Copy teks untuk WhatsApp, atau download/share 1 gambar struk lengkap untuk semua orang.</p>
-          <div className={`mt-5 grid gap-3 ${bill.mode === "itemized" ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
-            <Button type="button" size="lg" onClick={() => handleCopy(false)}><Copy className="size-4" /> Copy untuk WhatsApp</Button>
-            {bill.mode === "itemized" && (
-              <Button type="button" size="lg" variant="outline" onClick={() => handleCopy(true)}><Copy className="size-4" /> Copy + rincian item</Button>
-            )}
-            <Button type="button" size="lg" variant="lime" onClick={() => setReceiptOpen(true)}><Share2 className="size-4" /> Struk semua orang</Button>
+          <h2 className="mt-2 text-xl font-extrabold tracking-[-0.05em]">Struk siap dibagikan!</h2>
+          <p className="mt-2 text-xs leading-5 font-medium text-[#8A9586]">Copy struk SplitBill dalam format PNG atau teks biasa, atau download/share struk lengkap untuk semua orang.</p>
+          <div className="mt-5 grid gap-3 sm:grid-cols-3">
+            <Button type="button" size="lg" onClick={handleCopyText}><Copy className="size-4" /> Copy teks biasa</Button>
+            <Button type="button" size="lg" variant="outline" disabled={copyingImage} onClick={handleCopyImage}>
+              {copyingImage ? <LoaderCircle className="size-4 animate-spin" /> : <ImageIcon className="size-4" />} Copy struk PNG
+            </Button>
+            <Button type="button" size="lg" variant="lime" onClick={() => setReceiptOpen(true)}><Share2 className="size-4" /> Share struk untuk semua orang</Button>
           </div>
-          {copyStatus && <p role="status" className="mt-3 text-xs font-semibold text-[#4C8126]">{copyStatus}</p>}
+          {copyStatus && <p role="status" className={`mt-3 text-xs font-semibold ${copyError ? "text-[#A63127]" : "text-[#4C8126]"}`}>{copyStatus}</p>}
         </div>
 
         <div className="mt-7 flex flex-wrap justify-center gap-4 text-xs font-bold">

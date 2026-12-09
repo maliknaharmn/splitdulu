@@ -2,17 +2,20 @@ import { describe, expect, it } from "vitest";
 
 import { allocate, calculateBill, createBlankBill, type BillDraft } from "./bill";
 
-function validQuickBill(): BillDraft {
+function validItemizedBill(): BillDraft {
   const bill = createBlankBill("test");
-  bill.mode = "quick";
+  bill.mode = "itemized";
   bill.participants = [
-    { id: "a", name: "Malik", quickAmount: 31_000 },
-    { id: "b", name: "Fadel", quickAmount: 45_000 },
+    { id: "a", name: "Malik" },
+    { id: "b", name: "Fadel" },
+  ];
+  bill.items = [
+    { id: "item-1", name: "Ayam", unitPrice: 31_000, quantity: 1, shares: { a: 1 } },
+    { id: "item-2", name: "Steak", unitPrice: 45_000, quantity: 1, shares: { b: 1 } },
   ];
   bill.discount = { kind: "amount", value: 22_600 };
   bill.tax = { kind: "percent", value: 1_000 };
   bill.service = { kind: "percent", value: 500 };
-  bill.taxBasis = "subtotal_after_discount";
   return bill;
 }
 
@@ -25,7 +28,7 @@ describe("calculation engine", () => {
   it("supports equal split mode with fallback names", () => {
     const bill = createBlankBill("equal");
     bill.mode = "equal";
-    bill.participants.push({ id: "person-3", name: "", quickAmount: 0 });
+    bill.participants.push({ id: "person-3", name: "" });
     bill.equalSubtotal = 100_000;
     const result = calculateBill(bill);
     expect(result.canProceed).toBe(true);
@@ -38,16 +41,7 @@ describe("calculation engine", () => {
     ]);
   });
 
-  it("auto-computes subtotal in quick mode without forcing a separate subtotal input", () => {
-    const result = calculateBill(validQuickBill());
-    expect(result.canProceed).toBe(true);
-    expect(result.subtotal).toBe(76_000);
-    expect(result.total).toBe(61_410);
-    expect(result.people.map((person) => person.total)).toEqual([25_049, 36_361]);
-    expect(result.people.reduce((sum, person) => sum + person.total, 0)).toBe(result.total);
-  });
-
-  it("calculates Indonesian compound PB1 tax on top of service charge by default", () => {
+  it("calculates Indonesian compound PB1 tax on top of service charge", () => {
     const bill = createBlankBill("pb1");
     bill.mode = "equal";
     bill.equalSubtotal = 100_000;
@@ -59,23 +53,22 @@ describe("calculation engine", () => {
     expect(result.tax).toBe(10_500);
     expect(result.total).toBe(115_500);
     expect(result.people.map((person) => person.total)).toEqual([57_750, 57_750]);
-
-    bill.taxBasis = "subtotal_after_discount";
-    const parallel = calculateBill(bill);
-    expect(parallel.tax).toBe(10_000);
-    expect(parallel.total).toBe(115_000);
   });
 
-  it("supports percentage discounts, extra fees (equal & proportional), and negative/positive rounding", () => {
+  it("supports percentage discounts, equal extra fees on active participants, and negative rounding", () => {
     const bill = createBlankBill("gofood");
-    bill.mode = "quick";
+    bill.mode = "itemized";
     bill.participants = [
-      { id: "a", name: "Malik", quickAmount: 60_000 },
-      { id: "b", name: "Fadel", quickAmount: 40_000 },
-      { id: "c", name: "Adit", quickAmount: 0 },
+      { id: "a", name: "Malik" },
+      { id: "b", name: "Fadel" },
+      { id: "c", name: "Adit" },
+    ];
+    bill.items = [
+      { id: "i1", name: "Nasi Goreng", unitPrice: 60_000, quantity: 1, shares: { a: 1 } },
+      { id: "i2", name: "Mie Goreng", unitPrice: 40_000, quantity: 1, shares: { b: 1 } },
     ];
     bill.discount = { kind: "percent", value: 2_000 };
-    bill.extraFee = { label: "Ongkir + Aplikasi", amount: 15_000, splitBy: "equal" };
+    bill.extraFee = 15_000;
     bill.rounding = -200;
     const result = calculateBill(bill);
     expect(result.canProceed).toBe(true);
@@ -94,9 +87,9 @@ describe("calculation engine", () => {
     const bill = createBlankBill("weighted");
     bill.mode = "itemized";
     bill.participants = [
-      { id: "a", name: "Malik", quickAmount: 0 },
-      { id: "b", name: "Fadel", quickAmount: 0 },
-      { id: "c", name: "Adit", quickAmount: 0 },
+      { id: "a", name: "Malik" },
+      { id: "b", name: "Fadel" },
+      { id: "c", name: "Adit" },
     ];
     bill.items = [
       { id: "tea", name: "Es Teh", unitPrice: 10_000, quantity: 3, shares: { a: 2, b: 1 } },
@@ -110,9 +103,9 @@ describe("calculation engine", () => {
   });
 
   it("uses gross proportions for fixed charges after full discount", () => {
-    const bill = validQuickBill();
-    bill.participants[0].quickAmount = 600;
-    bill.participants[1].quickAmount = 400;
+    const bill = validItemizedBill();
+    bill.items[0].unitPrice = 600;
+    bill.items[1].unitPrice = 400;
     bill.discount = { kind: "amount", value: 1_000 };
     bill.tax = { kind: "amount", value: 300 };
     bill.service = { kind: "amount", value: 200 };
@@ -123,13 +116,12 @@ describe("calculation engine", () => {
   });
 
   it("rejects discounts above subtotal, invalid items, and duplicate names", () => {
-    const bill = validQuickBill();
+    const bill = validItemizedBill();
     bill.discount = { kind: "amount", value: 76_001 };
     bill.participants[1].name = "malik";
     const result = calculateBill(bill);
     expect(result.errors.map((error) => error.field)).toEqual(expect.arrayContaining(["discount", "participants"]));
 
-    bill.mode = "itemized";
     bill.items = [{ id: "x", name: "Item", unitPrice: 10_000, quantity: 1, shares: {} }];
     const itemResult = calculateBill(bill);
     expect(itemResult.canProceed).toBe(false);
@@ -138,14 +130,13 @@ describe("calculation engine", () => {
 
   it("preserves the balance invariant across many uneven allocations with rounding", () => {
     for (let base = 1; base <= 100; base += 1) {
-      const bill = validQuickBill();
-      bill.participants[0].quickAmount = base * 37 + 1;
-      bill.participants[1].quickAmount = base * 13 + 2;
-      bill.discount = { kind: "amount", value: base % (bill.participants[0].quickAmount + bill.participants[1].quickAmount) };
+      const bill = validItemizedBill();
+      bill.items[0].unitPrice = base * 37 + 1;
+      bill.items[1].unitPrice = base * 13 + 2;
+      bill.discount = { kind: "amount", value: base % (bill.items[0].unitPrice + bill.items[1].unitPrice) };
       bill.service = { kind: "amount", value: base * 3 + 1 };
       bill.tax = { kind: "percent", value: 1_234 };
-      bill.taxBasis = base % 2 === 0 ? "after_service" : "subtotal_after_discount";
-      bill.extraFee = { label: "Ongkir", amount: base * 7, splitBy: base % 2 === 0 ? "equal" : "proportional" };
+      bill.extraFee = base * 7;
       bill.rounding = base % 3 === 0 ? -Math.min(base, 50) : base % 17;
       const result = calculateBill(bill);
       expect(result.canProceed).toBe(true);

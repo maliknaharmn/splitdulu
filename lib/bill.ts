@@ -5,15 +5,12 @@ export const MAX_SUBTOTAL = 1_000_000_000_000;
 export const MAX_ROUNDING = 100_000;
 export const MAX_SHARE_WEIGHT = 99;
 
-export type BillMode = "equal" | "quick" | "itemized";
+export type BillMode = "equal" | "itemized";
 export type Charge = { kind: "percent" | "amount"; value: number };
-export type SplitStrategy = "proportional" | "equal";
-export type TaxBasis = "after_service" | "subtotal_after_discount";
 
 export type Participant = {
   id: string;
   name: string;
-  quickAmount: number;
 };
 
 export type BillItem = {
@@ -22,12 +19,6 @@ export type BillItem = {
   unitPrice: number;
   quantity: number;
   shares: Record<string, number>;
-};
-
-export type ExtraFee = {
-  label: string;
-  amount: number;
-  splitBy: SplitStrategy;
 };
 
 export type BillDraft = {
@@ -40,8 +31,7 @@ export type BillDraft = {
   discount: Charge;
   service: Charge;
   tax: Charge;
-  taxBasis: TaxBasis;
-  extraFee: ExtraFee;
+  extraFee: number;
   rounding: number;
   receiptTotal: number | null;
   createdAt: string;
@@ -96,16 +86,15 @@ export function createBlankBill(id = "draft"): BillDraft {
     title: "",
     mode: "equal",
     participants: [
-      { id: "person-1", name: "", quickAmount: 0 },
-      { id: "person-2", name: "", quickAmount: 0 },
+      { id: "person-1", name: "" },
+      { id: "person-2", name: "" },
     ],
     equalSubtotal: 0,
     items: [],
     discount: { kind: "amount", value: 0 },
     service: { kind: "percent", value: 0 },
     tax: { kind: "percent", value: 0 },
-    taxBasis: "after_service",
-    extraFee: { label: "Ongkir / Biaya lain", amount: 0, splitBy: "equal" },
+    extraFee: 0,
     rounding: 0,
     receiptTotal: null,
     createdAt: now,
@@ -115,10 +104,6 @@ export function createBlankBill(id = "draft"): BillDraft {
 
 export function billTitle(bill: BillDraft): string {
   return bill.title.trim() || "Bill bareng";
-}
-
-export function extraFeeLabel(bill: BillDraft): string {
-  return bill.extraFee.label.trim() || "Biaya lain";
 }
 
 export function resolvedParticipantName(participant: Pick<Participant, "name">, index: number): string {
@@ -135,9 +120,9 @@ export function hasDraftActivity(bill: BillDraft): boolean {
   if (bill.title.trim()) return true;
   if (bill.equalSubtotal > 0) return true;
   if (bill.items.length > 0) return true;
-  if (bill.discount.value > 0 || bill.service.value > 0 || bill.tax.value > 0 || bill.extraFee.amount > 0 || bill.rounding !== 0) return true;
+  if (bill.discount.value > 0 || bill.service.value > 0 || bill.tax.value > 0 || bill.extraFee > 0 || bill.rounding !== 0) return true;
   if (bill.participants.length > 2) return true;
-  return bill.participants.some((person) => person.name.trim() !== "" || person.quickAmount > 0);
+  return bill.participants.some((person) => person.name.trim() !== "");
 }
 
 function isMoney(value: number, max = MAX_MONEY): boolean {
@@ -175,27 +160,22 @@ function roundHalfUpRatio(amount: number, basisPoints: number): number {
 
 export function calculateBill(bill: BillDraft): BillCalculation {
   const errors: ValidationError[] = [];
-  const addError = (field: string, message: string, itemId?: string) => errors.push(itemId ? { field, message, itemId } : { field, message });
+  const addError = (field: string, message: string, itemId?: string) => errors.push({ field, message, itemId });
 
+  if (bill.title.trim().length > 60) addError("title", "Nama bill maksimal 60 karakter.");
   if (bill.participants.length < 2 || bill.participants.length > MAX_PARTICIPANTS) {
-    addError("participants", `Perlu 2–${MAX_PARTICIPANTS} orang.`);
+    addError("participants", `Jumlah orang harus antara 2 sampai ${MAX_PARTICIPANTS}.`);
   }
 
-  const names = new Set<string>();
-  const ids = new Set<string>();
+  const normalizedNames = new Set<string>();
   const participantIdSet = new Set<string>();
-
   bill.participants.forEach((participant, index) => {
-    const rawName = participant.name.trim();
-    if (rawName.length > 32) addError("participants", "Nama maksimal 32 karakter.");
-    const displayName = resolvedParticipantName(participant, index);
-    const normalized = displayName.toLocaleLowerCase("id-ID");
-    if (names.has(normalized)) addError("participants", "Nama orang harus berbeda.");
-    names.add(normalized);
-    if (ids.has(participant.id)) addError("participants", "Data orang tidak valid.");
-    ids.add(participant.id);
+    const trimmed = participant.name.trim();
+    if (trimmed.length > 32) addError("participants", "Nama orang maksimal 32 karakter.");
+    const effective = resolvedParticipantName(participant, index).toLowerCase();
+    if (normalizedNames.has(effective)) addError("participants", "Nama orang tidak boleh sama.");
+    normalizedNames.add(effective);
     participantIdSet.add(participant.id);
-    if (!isMoney(participant.quickAmount)) addError("quick", "Nominal orang harus berupa rupiah bulat yang valid.");
   });
 
   const people: PersonBreakdown[] = bill.participants.map((participant, index) => ({
@@ -223,13 +203,6 @@ export function calculateBill(bill: BillDraft): BillCalculation {
         people.forEach((person, index) => { person.gross = shares[index]; });
       }
     }
-  } else if (bill.mode === "quick") {
-    for (let index = 0; index < people.length; index += 1) {
-      people[index].gross = isMoney(bill.participants[index].quickAmount) ? bill.participants[index].quickAmount : 0;
-    }
-    subtotal = people.reduce((current, person) => current + person.gross, 0);
-    if (subtotal === 0) addError("quick", "Isi nominal minimal untuk satu orang.");
-    if (subtotal > MAX_SUBTOTAL) addError("quick", "Subtotal terlalu besar.");
   } else if (bill.mode === "itemized") {
     if (bill.items.length < 1 || bill.items.length > MAX_ITEMS) {
       addError("items", `Perlu 1–${MAX_ITEMS} pesanan.`);
@@ -338,9 +311,8 @@ export function calculateBill(bill: BillDraft): BillCalculation {
   }
 
   const service = resolveCharge(bill.service, discountedSubtotal, "service");
-  const taxBasis: TaxBasis = bill.taxBasis === "subtotal_after_discount" ? "subtotal_after_discount" : "after_service";
-  const taxBase = taxBasis === "after_service" ? discountedSubtotal + service : discountedSubtotal;
-  const tax = resolveCharge(bill.tax, taxBase, "tax");
+  // Indonesian restaurant standard: percentage PB1/tax is calculated after service charge.
+  const tax = resolveCharge(bill.tax, discountedSubtotal + service, "tax");
 
   if ((service > 0 || tax > 0) && subtotal === 0) {
     addError("charges", "Biaya belum dapat dibagi tanpa subtotal.");
@@ -348,34 +320,24 @@ export function calculateBill(bill: BillDraft): BillCalculation {
     const serviceAllocations = allocate(service, chargeWeights);
     people.forEach((person, index) => { person.service = serviceAllocations[index]; });
 
-    const taxWeights = taxBasis === "after_service"
-      ? people.map((person) => person.gross - person.discount + person.service)
-      : chargeWeights;
+    const taxWeights = people.map((person) => person.gross - person.discount + person.service);
     const effectiveTaxWeights = taxWeights.some((weight) => weight > 0) ? taxWeights : chargeWeights;
     const taxAllocations = allocate(tax, effectiveTaxWeights);
     people.forEach((person, index) => { person.tax = taxAllocations[index]; });
   }
 
   let extraFee = 0;
-  if (!isMoney(bill.extraFee.amount)) {
-    addError("extraFee", "Biaya lain harus berupa rupiah bulat yang valid.");
+  if (!isMoney(bill.extraFee)) {
+    addError("extraFee", "Ongkir / biaya lain harus berupa rupiah bulat yang valid.");
   } else {
-    extraFee = bill.extraFee.amount;
-  }
-  if (bill.extraFee.label.trim().length > 40) {
-    addError("extraFee", "Nama biaya lain maksimal 40 karakter.");
+    extraFee = bill.extraFee;
   }
 
-  if (extraFee > 0) {
+  if (extraFee > 0 && people.length > 0) {
     const activeGrossWeights = people.map((person) => (person.gross > 0 ? 1 : 0));
-    const equalWeights = activeGrossWeights.some((weight) => weight > 0) ? activeGrossWeights : people.map(() => 1);
-    const feeWeights = bill.extraFee.splitBy === "proportional" && chargeWeights.some((weight) => weight > 0)
-      ? chargeWeights
-      : equalWeights;
-    if (feeWeights.some((weight) => weight > 0)) {
-      const feeAllocations = allocate(extraFee, feeWeights);
-      people.forEach((person, index) => { person.extraFee = feeAllocations[index]; });
-    }
+    const feeWeights = activeGrossWeights.some((weight) => weight > 0) ? activeGrossWeights : people.map(() => 1);
+    const feeAllocations = allocate(extraFee, feeWeights);
+    people.forEach((person, index) => { person.extraFee = feeAllocations[index]; });
   }
 
   const preRoundingTotals = people.map((person) => person.gross - person.discount + person.service + person.tax + person.extraFee);

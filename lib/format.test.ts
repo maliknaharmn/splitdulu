@@ -21,7 +21,7 @@ describe("Indonesian inputs and formatting", () => {
     expect(parsePercentInput("10.123")).toBeNull();
   });
 
-  it("builds concise and detailed WhatsApp summaries", () => {
+  it("builds concise WhatsApp summaries without itemized plain-text lines", () => {
     const bill = createBlankBill("wa");
     bill.title = "Kopi sore";
     bill.mode = "itemized";
@@ -35,9 +35,6 @@ describe("Indonesian inputs and formatting", () => {
     expect(shortText).toContain("• Malik: *Rp40.000*");
     expect(shortText).toContain("• Fadel: *Rp20.000*");
     expect(shortText).not.toContain("Es Kopi");
-
-    const detailedText = buildWhatsAppText(bill, result, { detailed: true });
-    expect(detailedText).toContain("Es Kopi (2 dari 3 porsi)");
-    expect(detailedText).toContain("Dihitung dengan SplitDulu");
+    expect(shortText).toContain("Dihitung dengan SplitDulu");
   });
 });

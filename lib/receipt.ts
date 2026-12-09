@@ -1,4 +1,4 @@
-import { billTitle, extraFeeLabel, type BillCalculation, type BillDraft } from "./bill";
+import { billTitle, type BillCalculation, type BillDraft } from "./bill";
 import { formatDate, formatRupiah, formatSignedRupiah } from "./format";
 import {
   FULL_LINE_HEIGHT,
@@ -140,7 +140,7 @@ function drawFullSection(context: CanvasRenderingContext2D, bill: BillDraft, res
   ];
   if (hasExtraSummaryRow) {
     summaryRows.push([
-      { label: extraFeeLabel(bill), display: formatRupiah(person.extraFee) },
+      { label: "Biaya lain", display: formatRupiah(person.extraFee) },
       { label: "Pembulatan", display: formatSignedRupiah(person.rounding) },
     ]);
   }
@@ -223,6 +223,24 @@ export function downloadReceipt(blob: Blob, fileName: string) {
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+export async function copyReceiptImage(bill: BillDraft, result: BillCalculation): Promise<void> {
+  if (typeof navigator === "undefined" || !navigator.clipboard?.write || typeof ClipboardItem === "undefined") {
+    throw new Error("Browser ini belum mendukung salin gambar langsung. Gunakan tombol Share struk untuk download PNG.");
+  }
+
+  const blobPromise = renderReceipt(bill, result).then((rendered) => rendered.blob);
+  try {
+    // Pass Promise<Blob> directly so Safari/iOS preserves user-gesture activation.
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": blobPromise })]);
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "NotAllowedError") {
+      throw new Error("Izin clipboard ditolak browser. Coba klik lagi atau gunakan tombol Share struk.");
+    }
+    const blob = await blobPromise;
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+  }
 }
 
 export async function shareReceipt(blob: Blob, fileName: string): Promise<"shared" | "downloaded" | "cancelled"> {

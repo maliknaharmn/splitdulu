@@ -33,7 +33,7 @@ describe("single-image receipt layout", () => {
   it("includes every menu line and exactly one calculation summary per person for large bills", () => {
     const bill = createBlankBill("large");
     bill.mode = "itemized";
-    bill.participants = Array.from({ length: 12 }, (_, index) => ({ id: `person-${index}`, name: `Orang ${index + 1}`, quickAmount: 0 }));
+    bill.participants = Array.from({ length: 12 }, (_, index) => ({ id: `person-${index}`, name: `Orang ${index + 1}` }));
     bill.items = Array.from({ length: 20 }, (_, index) => ({
       id: `item-${index}`,
       name: `Menu ${index + 1}`,

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Check, ChevronDown, CircleAlert, Minus, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CircleAlert, Minus, Plus, Trash2 } from "lucide-react";
 
 import { MoneyInput, PercentInput, SignedMoneyInput } from "@/components/money-input";
 import { ReceiptScanner } from "@/components/receipt-scanner";
@@ -85,7 +85,6 @@ export default function SplitPage() {
   const participantInputs = React.useRef(new Map<string, HTMLInputElement>());
   const pendingParticipantFocus = React.useRef<string | null>(null);
   const pendingItemFocus = React.useRef<string | null>(null);
-  const [showExtras, setShowExtras] = React.useState(false);
   const [scanExpanded, setScanExpanded] = React.useState(false);
   const [scanNotice, setScanNotice] = React.useState("");
 
@@ -94,7 +93,6 @@ export default function SplitPage() {
     if (params.get("scan") === "1") setScanExpanded(true);
   }, []);
 
-  const extrasOpen = showExtras || bill.extraFee.amount > 0 || bill.rounding !== 0;
   const personLabel = (index: number) => resolvedParticipantName(bill.participants[index], index);
   const setBill = (updater: (current: BillDraft) => BillDraft) => updateBill(updater);
 
@@ -120,7 +118,7 @@ export default function SplitPage() {
     if (focusNew) pendingParticipantFocus.current = id;
     setBill((current) => ({
       ...current,
-      participants: [...current.participants, { id, name: "", quickAmount: 0 }],
+      participants: [...current.participants, { id, name: "" }],
     }));
   }
 
@@ -189,7 +187,6 @@ export default function SplitPage() {
     const neededRounding = bill.rounding - result.checks.receiptDifference;
     if (Math.abs(neededRounding) > MAX_ROUNDING) return;
     setBill((current) => ({ ...current, rounding: neededRounding }));
-    setShowExtras(true);
   }
 
   function applyScannedReceipt(scanned: ScannedReceipt) {
@@ -203,7 +200,6 @@ export default function SplitPage() {
     router.push("/result");
   }
 
-  const showTaxBasisToggle = result.service > 0 && bill.tax.kind === "percent" && bill.tax.value > 0;
   const equalPerPerson = bill.mode === "equal" && bill.equalSubtotal > 0 && result.people.length > 0
     ? result.people[0].gross
     : 0;
@@ -235,14 +231,12 @@ export default function SplitPage() {
             <div className="mt-5">
               <div className="field-label">Cara bagi bill</div>
               <Tabs value={bill.mode} onValueChange={(mode) => setBill((current) => ({ ...current, mode: mode as BillDraft["mode"] }))}>
-                <TabsList className="grid-cols-3">
+                <TabsList className="grid-cols-2">
                   <TabsTrigger value="equal">Bagi Rata</TabsTrigger>
-                  <TabsTrigger value="quick">Nominal Cepat</TabsTrigger>
                   <TabsTrigger value="itemized">Per Item</TabsTrigger>
                 </TabsList>
                 <TabsContent value="equal"><p className="mt-3 text-xs leading-5 font-medium text-[#8A9586]">Cukup isi 1 angka total atau subtotal — langsung dibagi rata ke semua orang.</p></TabsContent>
-                <TabsContent value="quick"><p className="mt-3 text-xs leading-5 font-medium text-[#8A9586]">Sudah tahu nominal dasar tiap orang? Subtotal dihitung otomatis tanpa perlu ketik ulang.</p></TabsContent>
-                <TabsContent value="itemized"><p className="mt-3 text-xs leading-5 font-medium text-[#8A9586]">Masukkan pesanan satu per satu. Mendukung item sharing rata maupun porsi berbeda (misal 2:1).</p></TabsContent>
+                <TabsContent value="itemized"><p className="mt-3 text-xs leading-5 font-medium text-[#8A9586]">Masukkan pesanan satu per satu atau dari AI Scan Struk. Mendukung item sharing rata maupun porsi berbeda (misal 2:1).</p></TabsContent>
               </Tabs>
             </div>
           </CardContent></Card>
@@ -288,30 +282,6 @@ export default function SplitPage() {
                 </div>
               )}
               <FieldErrors errors={result.errors} fields={["equal"]} />
-            </CardContent></Card>
-          ) : bill.mode === "quick" ? (
-            <Card><CardContent>
-              <SectionHeading number="02" title="Nominal dasarnya" description="Isi bagian awal tiap orang sebelum diskon, service, dan pajak. Subtotal terhitung otomatis." />
-              <div className="space-y-3">
-                {bill.participants.map((person, index) => (
-                  <div key={person.id} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] items-center gap-3">
-                    <label htmlFor={`quick-${person.id}`} className="truncate text-xs font-bold">{personLabel(index)}</label>
-                    <MoneyInput
-                      id={`quick-${person.id}`}
-                      value={person.quickAmount}
-                      onValueChange={(value) => setBill((current) => ({
-                        ...current,
-                        participants: current.participants.map((entry) => (entry.id === person.id ? { ...entry, quickAmount: value ?? 0 } : entry)),
-                      }))}
-                    />
-                  </div>
-                ))}
-              </div>
-              <div className="mt-5 flex items-center justify-between border-t border-[#E5E9DF] pt-4 text-sm font-bold">
-                <span>Subtotal otomatis</span>
-                <span className="tabular-nums">{formatRupiah(result.subtotal)}</span>
-              </div>
-              <FieldErrors errors={result.errors} fields={["quick"]} />
             </CardContent></Card>
           ) : (
             <Card><CardContent>
@@ -495,124 +465,45 @@ export default function SplitPage() {
           )}
 
           <Card><CardContent>
-            <SectionHeading number="03" title="Diskon, service & pajak" description="Semua biaya dibagi proporsional. Mendukung % maupun nominal Rp eksak dari struk." />
+            <SectionHeading number="03" title="Diskon, service & pajak" description="Diskon, service, & pajak dibagi proporsional (pajak % dihitung sesudah service). Ongkir / biaya lain dibagi rata." />
             <div className="grid gap-4 sm:grid-cols-2">
               <ChargeField id="discount" label="Diskon" charge={bill.discount} onChange={(discount) => setBill((current) => ({ ...current, discount }))} />
               <ChargeField id="service" label="Service" charge={bill.service} onChange={(service) => setBill((current) => ({ ...current, service }))} />
               <ChargeField id="tax" label="Pajak (PB1 / PPN)" charge={bill.tax} onChange={(tax) => setBill((current) => ({ ...current, tax }))} />
+              <div>
+                <label className="field-label" htmlFor="extra-fee">Ongkir / biaya lain</label>
+                <MoneyInput
+                  id="extra-fee"
+                  value={bill.extraFee}
+                  onValueChange={(value) => setBill((current) => ({ ...current, extraFee: value ?? 0 }))}
+                />
+              </div>
             </div>
 
-            {showTaxBasisToggle && (
-              <div className="mt-4 rounded-2xl border border-[#E5E9DF] bg-[#FBFCF9] p-3.5">
-                <div className="text-xs font-bold text-[#485144]">Dasar hitung pajak persen</div>
-                <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {bill.rounding !== 0 && (
+              <div className="mt-4 border-t border-dashed border-[#DDE4D6] pt-4">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="field-label mb-0" htmlFor="rounding">Pembulatan kasir (±Rp)</label>
                   <button
                     type="button"
-                    aria-pressed={bill.taxBasis === "after_service"}
-                    onClick={() => setBill((current) => ({ ...current, taxBasis: "after_service" }))}
-                    className={`rounded-xl border px-3 py-2.5 text-left text-xs font-bold transition-colors ${
-                      bill.taxBasis === "after_service"
-                        ? "border-[#B4E15D] bg-[#EAF7D2] text-[#171B16]"
-                        : "border-[#DDE4D6] bg-white text-[#687064]"
-                    }`}
+                    onClick={() => setBill((current) => ({ ...current, rounding: 0 }))}
+                    className="text-xs font-bold text-[#687064] underline underline-offset-4 hover:text-[#171B16]"
                   >
-                    Sesudah service (PB1 resto)
-                    <span className="mt-0.5 block text-[11px] font-medium text-[#687064]">Pajak dihitung dari subtotal + service</span>
+                    Hapus pembulatan
                   </button>
-                  <button
-                    type="button"
-                    aria-pressed={bill.taxBasis === "subtotal_after_discount"}
-                    onClick={() => setBill((current) => ({ ...current, taxBasis: "subtotal_after_discount" }))}
-                    className={`rounded-xl border px-3 py-2.5 text-left text-xs font-bold transition-colors ${
-                      bill.taxBasis === "subtotal_after_discount"
-                        ? "border-[#B4E15D] bg-[#EAF7D2] text-[#171B16]"
-                        : "border-[#DDE4D6] bg-white text-[#687064]"
-                    }`}
-                  >
-                    Terpisah dari subtotal
-                    <span className="mt-0.5 block text-[11px] font-medium text-[#687064]">Pajak &amp; service sama-sama dari subtotal</span>
-                  </button>
+                </div>
+                <div className="mt-2 sm:max-w-[50%]">
+                  <SignedMoneyInput
+                    id="rounding"
+                    value={bill.rounding}
+                    onValueChange={(value) => setBill((current) => ({ ...current, rounding: value }))}
+                    placeholder="0, -82, atau +18"
+                  />
                 </div>
               </div>
             )}
 
-            <div className="mt-4 border-t border-dashed border-[#DDE4D6] pt-4">
-              <button
-                type="button"
-                aria-expanded={extrasOpen}
-                onClick={() => setShowExtras((open) => !open)}
-                className="flex w-full items-center justify-between text-xs font-bold text-[#4C8126] hover:text-[#171B16]"
-              >
-                <span>Biaya lain (ongkir / aplikasi) &amp; pembulatan kasir</span>
-                <ChevronDown className={`size-4 transition-transform ${extrasOpen ? "rotate-180" : ""}`} />
-              </button>
-              {extrasOpen && (
-                <div className="mt-4 space-y-4">
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className="field-label" htmlFor="extra-fee-label">Nama biaya lain</label>
-                      <Input
-                        id="extra-fee-label"
-                        value={bill.extraFee.label}
-                        maxLength={40}
-                        placeholder="Ongkir / Biaya aplikasi"
-                        onChange={(event) => setBill((current) => ({ ...current, extraFee: { ...current.extraFee, label: event.target.value } }))}
-                      />
-                    </div>
-                    <div>
-                      <label className="field-label" htmlFor="extra-fee-amount">Nominal biaya lain</label>
-                      <MoneyInput
-                        id="extra-fee-amount"
-                        value={bill.extraFee.amount}
-                        onValueChange={(value) => setBill((current) => ({ ...current, extraFee: { ...current.extraFee, amount: value ?? 0 } }))}
-                      />
-                    </div>
-                  </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className="field-label" htmlFor="extra-fee-split">Cara bagi biaya lain</label>
-                      <select
-                        id="extra-fee-split"
-                        data-enter-skip
-                        value={bill.extraFee.splitBy}
-                        onChange={(event) => setBill((current) => ({ ...current, extraFee: { ...current.extraFee, splitBy: event.target.value as BillDraft["extraFee"]["splitBy"] } }))}
-                        className="h-12 w-full rounded-[14px] border border-[#DDE4D6] bg-white px-3 text-xs font-bold outline-none focus-visible:ring-2 focus-visible:ring-[#98C23E]"
-                      >
-                        <option value="equal">Bagi rata per orang</option>
-                        <option value="proportional">Proporsional sesuai pesanan</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="field-label" htmlFor="rounding">Pembulatan kasir (±Rp)</label>
-                      <SignedMoneyInput
-                        id="rounding"
-                        value={bill.rounding}
-                        onValueChange={(value) => setBill((current) => ({ ...current, rounding: value }))}
-                        placeholder="0, -82, atau +18"
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
             <FieldErrors errors={result.errors} fields={["discount", "tax", "service", "charges", "extraFee", "rounding"]} />
-          </CardContent></Card>
-
-          <Card className="border-[#D8E8BE] bg-[#F3F9E9]"><CardContent>
-            <div className="flex items-center justify-between gap-3">
-              <div><div className="eyebrow text-[#70963C]">Live preview</div><h2 className="mt-1 text-lg font-extrabold tracking-[-0.04em]">Bagian sementara</h2></div>
-              <span className="rounded-full bg-white px-3 py-2 text-[10px] font-bold text-[#687064]">{result.canProceed ? "Siap" : "Belum final"}</span>
-            </div>
-            <div className="mt-4 divide-y divide-[#DDEACB]">
-              {result.people.map((person) => (
-                <div key={person.id} className="flex items-center justify-between gap-3 py-3 text-sm">
-                  <span className="min-w-0 truncate font-semibold">{person.name}</span>
-                  <span className="shrink-0 font-extrabold tabular-nums">{formatRupiah(person.total)}</span>
-                </div>
-              ))}
-            </div>
-            <p className="mt-2 text-xs leading-5 font-medium text-[#687064]">Angka ini mengikuti input langsung. Hasil bisa dibuka setelah isian valid.</p>
           </CardContent></Card>
         </div>
       </div>

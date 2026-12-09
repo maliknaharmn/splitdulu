@@ -16,22 +16,22 @@ From an itemized bill to balanced shares and one full-group receipt ready to sen
 
 ## How it works
 
-1. Scan a receipt photo or GoFood/GrabFood screenshot with **AI Scan Struk**, or choose a manual mode (**Bagi Rata**, **Nominal Cepat**, or **Per Item**).
+1. Scan a receipt photo or GoFood/GrabFood screenshot with **AI Scan Struk**, or choose a manual mode (**Bagi Rata** or **Per Item**).
 2. Add the people sharing the bill (names are optional — blank names default to `Orang 1`, `Orang 2`, etc.). Assign shared items equally or by custom portions (e.g. `3× Es Teh` → `2:1`).
-3. Add discounts (`%` or `Rp`), service charge, tax (supports Indonesian compound PB1-after-service or parallel calculation), extra fees (delivery/platform fees split equally or proportionally), and cashier rounding (`±Rp`).
-4. Copy a concise or itemized summary for WhatsApp, or share/download one full-group PNG receipt for everyone.
+3. Add discounts (`%` or `Rp`), service charge, tax (Indonesian compound PB1-after-service), and delivery/extra fees (split equally). Cashier rounding from scanned receipts is applied automatically.
+4. Copy a concise summary for WhatsApp, copy the combined PNG receipt directly to your clipboard, or share/download one full-group PNG receipt for everyone.
 
 ## Features
 
 - **AI receipt scan (Gemini):** upload a receipt photo or delivery screenshot to extract merchant name, items, quantities, discounts, service, tax, delivery/extra fees, rounding, and grand total verification.
-- **Three manual modes:** **Bagi Rata** (1-number equal split), **Nominal Cepat** (auto-subtotal per-person entry), and **Per Item** (supports equal sharing, one-tap "Pilih semua", and unequal portions like `2:1`).
-- **Indonesian receipt math:** discounts (`%`/`Rp`), compound PB1-on-service or parallel tax, delivery/platform extra fees (equal or proportional), and signed cashier rounding (`±Rp`). Largest-remainder integer arithmetic guarantees everyone's shares sum to the exact final total.
+- **Two clear modes:** **Bagi Rata** (1-number equal split) and **Per Item** (supports equal sharing, one-tap "Pilih semua", and unequal portions like `2:1`).
+- **Indonesian receipt math:** discounts (`%`/`Rp`), compound PB1-on-service tax, delivery/extra fees (split equally across active participants), and automatic cashier rounding (`±Rp`) from scanned receipts. Largest-remainder integer arithmetic guarantees everyone's shares sum to the exact final total.
 - **Shareable group receipt:** export one combined full-group receipt as a PNG (1080px wide with automatic safe downscaling for ultra-long receipts on iOS Safari), scrollable preview, and subtle SplitDulu watermark.
 - **Draft resume & recent bills:** automatically saves your active draft and up to five recent bills in the same browser.
 
 ## Calculation rules
 
-All amounts are in whole rupiah. Shared items are allocated according to each owner's portion weight (default `1` for equal sharing). Discounts (`%` or `Rp`) are allocated proportionally to pre-discount shares. Service charge is calculated on the discounted subtotal. Percentage tax defaults to Indonesian restaurant PB1 (`after_service`: calculated on discounted subtotal + service) and can be toggled to parallel (`subtotal_after_discount`). Fixed-amount tax and service charges are also supported. Extra fees (e.g. delivery/platform fees) can be split equally across active participants or proportionally. Signed cashier rounding and proportional remainders are distributed deterministically using `BigInt` largest-remainder allocation so totals always balance to the exact rupiah.
+All amounts are in whole rupiah. Shared items are allocated according to each owner's portion weight (default `1` for equal sharing). Discounts (`%` or `Rp`) are allocated proportionally to pre-discount shares. Service charge is calculated on the discounted subtotal. Percentage tax follows the Indonesian restaurant PB1 convention (calculated on discounted subtotal + service). Fixed-amount tax and service charges are also supported. Extra fees (e.g. delivery/platform fees) are split equally across active participants. Signed cashier rounding and proportional remainders are distributed deterministically using `BigInt` largest-remainder allocation so totals always balance to the exact rupiah.
 
 ## Privacy and storage
 
@@ -61,7 +61,7 @@ npm test
 npm run build
 ```
 
-Browser tests cover Enter navigation, Equal/Quick/Itemized & custom portions, compound PB1, legacy v1 migration, AI receipt scan (mocked API), long receipts, PNG downloads, and sharing on desktop Chromium and mobile WebKit:
+Browser tests cover Enter navigation, Equal & Itemized splits with custom portions, compound PB1, legacy v1 migration, AI receipt scan (mocked API), long receipts, PNG downloads, and sharing on desktop Chromium and mobile WebKit:
 
 ```bash
 npx playwright install chromium webkit

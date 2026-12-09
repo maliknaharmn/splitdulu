@@ -95,7 +95,7 @@ describe("receipt scan normalization and mapping", () => {
     expect(patched.mode).toBe("itemized");
     expect(patched.participants.map((p) => p.name)).toEqual(["Malik", "Fadel"]);
     expect(patched.items).toEqual([{ id: "scan-1", name: "Bakmi Ayam", unitPrice: 25_000, quantity: 2, shares: {} }]);
-    expect(patched.extraFee).toEqual({ label: "Ongkir", amount: 8_000, splitBy: "equal" });
+    expect(patched.extraFee).toBe(8_000);
     expect(patched.receiptTotal).toBe(63_500);
 
     // Subtotal and total are visible immediately even before owners are assigned

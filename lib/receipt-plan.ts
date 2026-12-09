@@ -27,9 +27,6 @@ export function receiptLines(bill: BillDraft, person: PersonBreakdown): ReceiptL
   if (bill.mode === "equal") {
     return [{ name: "Bagian rata", formula: `Subtotal ÷ ${bill.participants.length} orang`, amount: person.gross }];
   }
-  if (bill.mode === "quick") {
-    return [{ name: "Bagian awal", formula: "Nominal dasar sebelum biaya", amount: person.gross }];
-  }
   if (person.itemShares.length === 0) {
     return [{ name: "Belum ada pesanan", formula: "Tidak ada item untuk orang ini", amount: 0 }];
   }

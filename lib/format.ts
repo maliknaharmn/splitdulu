@@ -1,4 +1,4 @@
-import { billTitle, extraFeeLabel, type BillCalculation, type BillDraft, type ItemShare } from "./bill";
+import { billTitle, type BillCalculation, type BillDraft, type ItemShare } from "./bill";
 
 const rupiahFormatter = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 });
 
@@ -67,12 +67,7 @@ export function formatItemShareNote(share: ItemShare, unitPrice?: number): strin
   return `porsi ${share.shareWeight}/${share.totalWeight}`;
 }
 
-export function buildWhatsAppText(
-  bill: BillDraft,
-  result: BillCalculation,
-  options?: { detailed?: boolean },
-): string {
-  const detailed = options?.detailed ?? false;
+export function buildWhatsAppText(bill: BillDraft, result: BillCalculation): string {
   const lines: string[] = [
     `*SplitDulu — ${billTitle(bill)}*`,
     `Total: *${formatRupiah(result.total)}*`,
@@ -82,7 +77,7 @@ export function buildWhatsAppText(
   if (result.discount > 0) metaParts.push(`Diskon −${formatRupiah(result.discount)}`);
   if (result.service > 0) metaParts.push(`Service ${formatRupiah(result.service)}`);
   if (result.tax > 0) metaParts.push(`Pajak ${formatRupiah(result.tax)}`);
-  if (result.extraFee > 0) metaParts.push(`${extraFeeLabel(bill)} ${formatRupiah(result.extraFee)}`);
+  if (result.extraFee > 0) metaParts.push(`Ongkir / biaya lain ${formatRupiah(result.extraFee)}`);
   if (result.rounding !== 0) metaParts.push(`Pembulatan ${formatSignedRupiah(result.rounding)}`);
   if (metaParts.length > 0) lines.push(metaParts.join(" · "));
 
@@ -90,16 +85,9 @@ export function buildWhatsAppText(
 
   for (const person of result.people) {
     lines.push(`• ${person.name}: *${formatRupiah(person.total)}*`);
-    if (detailed && bill.mode === "itemized" && person.itemShares.length > 0) {
-      for (const share of person.itemShares) {
-        const item = bill.items.find((entry) => entry.id === share.itemId);
-        const note = share.ownerCount > 1 ? ` (${formatItemShareNote(share, item?.unitPrice)})` : share.quantity > 1 ? ` ×${share.quantity}` : "";
-        lines.push(`  - ${share.name}${note}: ${formatRupiah(share.amount)}`);
-      }
-    }
   }
 
-  lines.push("", "Dihitung dengan SplitDulu");
+  lines.push("", "Dihitung dengan SplitDulu — splitdulu.vercel.app ");
 
   return lines
     .filter((line, index, all) => line !== "" || (index > 0 && all[index - 1] !== ""))

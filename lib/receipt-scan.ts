@@ -318,9 +318,6 @@ export function applyScannedReceiptToBill(
   createId: () => string = () => crypto.randomUUID(),
 ): BillDraft {
   const reconciliation = reconcileScannedReceipt(receipt);
-  const extraFeeLabel = receipt.extraFees.length > 0
-    ? receipt.extraFees.map((fee) => fee.label).join(" + ").slice(0, 40)
-    : "Ongkir / Biaya lain";
 
   const items: BillItem[] = receipt.items.map((item) => ({
     id: createId(),
@@ -338,11 +335,7 @@ export function applyScannedReceiptToBill(
     discount: { kind: "amount", value: Math.min(receipt.discount, reconciliation.computedSubtotal) },
     service: { kind: "amount", value: receipt.serviceCharge },
     tax: { kind: "amount", value: receipt.tax },
-    extraFee: {
-      label: extraFeeLabel,
-      amount: Math.min(MAX_MONEY, reconciliation.extraFeeTotal),
-      splitBy: "equal",
-    },
+    extraFee: Math.min(MAX_MONEY, reconciliation.extraFeeTotal),
     rounding: receipt.rounding,
     receiptTotal: receipt.grandTotal,
     updatedAt: new Date().toISOString(),

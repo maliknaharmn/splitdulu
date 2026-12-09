@@ -7,22 +7,22 @@ const TINY_PNG = Buffer.from(
   "base64",
 );
 
-function quickBill() {
+function equalBill() {
   const bill = createBlankBill("keyboard");
   bill.title = "Makan siang";
-  bill.mode = "quick";
-  bill.participants[0] = { id: "person-1", name: "Malik Nahar", quickAmount: 60_000 };
-  bill.participants[1] = { id: "person-2", name: "Fadel", quickAmount: 40_000 };
+  bill.mode = "equal";
+  bill.participants[0] = { id: "person-1", name: "Malik Nahar" };
+  bill.participants[1] = { id: "person-2", name: "Fadel" };
+  bill.equalSubtotal = 100_000;
   return bill;
 }
 
 function largeBill() {
-  const bill = quickBill();
+  const bill = equalBill();
   bill.mode = "itemized";
   bill.participants = Array.from({ length: 12 }, (_, index) => ({
     id: `person-${index}`,
     name: `Orang ${index + 1}`,
-    quickAmount: 0,
   }));
   bill.items = Array.from({ length: 20 }, (_, index) => ({
     id: `item-${index}`,
@@ -36,7 +36,7 @@ function largeBill() {
 
 async function seedBill(page: Page, bill: BillDraft) {
   await page.addInitScript((draft) => {
-    localStorage.setItem("splitdulu:v1", JSON.stringify({ version: 3, draft, recent: [] }));
+    localStorage.setItem("splitdulu:v1", JSON.stringify({ version: 4, draft, recent: [] }));
   }, bill);
 }
 
@@ -51,8 +51,8 @@ async function pngDimensions(download: Download) {
   return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
 }
 
-test("Enter advances through quick fields and opens the result and receipt", async ({ page }) => {
-  await seedBill(page, quickBill());
+test("Enter advances through fields and opens the result and receipt", async ({ page }) => {
+  await seedBill(page, equalBill());
   await page.goto("/split");
   const person1 = page.getByRole("textbox", { name: "Nama orang 1", exact: true });
   const person2 = page.getByRole("textbox", { name: "Nama orang 2", exact: true });
@@ -68,7 +68,7 @@ test("Enter advances through quick fields and opens the result and receipt", asy
   await expect(person2).toBeFocused();
   await person2.press("Enter");
 
-  for (const id of ["quick-person-1", "quick-person-2", "discount", "service", "tax"]) {
+  for (const id of ["equal-subtotal", "discount", "service", "tax", "extra-fee"]) {
     await expect(page.locator(`#${id}`)).toBeFocused();
     await page.locator(`#${id}`).press("Enter");
   }
@@ -76,13 +76,16 @@ test("Enter advances through quick fields and opens the result and receipt", asy
   await expect(result).toBeFocused();
   await result.press("Enter");
   await expect(page).toHaveURL(/\/result$/);
-  await page.getByRole("button", { name: "Struk semua orang" }).press("Enter");
+  await page.getByRole("button", { name: "Share struk untuk semua orang" }).press("Enter");
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByRole("button", { name: "Download PNG" })).toBeEnabled();
 });
 
-test("equal split works with 1 total number and blank names", async ({ page }) => {
+test("equal split works with 1 total number and blank names without redundant sections", async ({ page }) => {
   await page.goto("/split");
+  await expect(page.getByRole("tab", { name: "Nominal Cepat" })).toHaveCount(0);
+  await expect(page.getByText("Bagian sementara")).toHaveCount(0);
+  await expect(page.getByText("Dasar hitung pajak persen")).toHaveCount(0);
   await page.locator("#equal-subtotal").fill("100k");
   await expect(page.getByText("≈ Rp50.000 / orang")).toBeVisible();
   await page.getByRole("button", { name: "Lihat Hasil" }).click();
@@ -93,7 +96,7 @@ test("equal split works with 1 total number and blank names", async ({ page }) =
 });
 
 test("itemized split supports portions and PB1 after service", async ({ page }) => {
-  const bill = quickBill();
+  const bill = equalBill();
   bill.mode = "itemized";
   await seedBill(page, bill);
   await page.goto("/split");
@@ -110,7 +113,6 @@ test("itemized split supports portions and PB1 after service", async ({ page }) 
 
   await page.locator("#service").fill("10");
   await page.locator("#tax").fill("10");
-  await expect(page.getByText("Sesudah service (PB1 resto)")).toBeVisible();
 
   await page.getByRole("button", { name: "Lihat Hasil" }).click();
   await expect(page).toHaveURL(/\/result$/);
@@ -174,7 +176,7 @@ test("AI receipt scan populates itemized bill and checks grand total reconciliat
   await expect(page.getByText("Rp65.000").first()).toBeVisible();
 });
 
-test("legacy v1 drafts migrate seamlessly without obsolete payer or receipt-total checks", async ({ page }) => {
+test("legacy v1 quick drafts migrate seamlessly into itemized bills", async ({ page }) => {
   const now = new Date().toISOString();
   await page.addInitScript((timestamp) => {
     const legacy = {
@@ -207,7 +209,7 @@ test("legacy v1 drafts migrate seamlessly without obsolete payer or receipt-tota
 });
 
 test("invalid numbers and composing Enter do not advance or open results", async ({ page }) => {
-  await seedBill(page, quickBill());
+  await seedBill(page, equalBill());
   await page.goto("/split");
   const first = page.getByRole("textbox", { name: "Nama orang 1", exact: true });
   await expect(first).toHaveValue("Malik Nahar");
@@ -227,7 +229,7 @@ test("invalid numbers and composing Enter do not advance or open results", async
 test("maximum bill downloads as one long PNG for everyone with a scrollable preview", async ({ page }) => {
   await seedBill(page, largeBill());
   await page.goto("/result");
-  await page.getByRole("button", { name: "Struk semua orang" }).click();
+  await page.getByRole("button", { name: "Share struk untuk semua orang" }).click();
   const dialog = page.getByRole("dialog");
   const download = page.getByRole("button", { name: "Download PNG" });
   await expect(download).toBeEnabled();
@@ -245,13 +247,13 @@ test("maximum bill downloads as one long PNG for everyone with a scrollable prev
 });
 
 test("unsupported sharing downloads a single PNG and native share respects cancel", async ({ page }) => {
-  await seedBill(page, quickBill());
+  await seedBill(page, equalBill());
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "share", { configurable: true, value: undefined });
     Object.defineProperty(navigator, "canShare", { configurable: true, value: undefined });
   });
   await page.goto("/result");
-  await page.getByRole("button", { name: "Struk semua orang" }).click();
+  await page.getByRole("button", { name: "Share struk untuk semua orang" }).click();
   const share = page.getByRole("button", { name: "Share gambar" });
   await expect(share).toBeEnabled();
   const downloaded = page.waitForEvent("download");
