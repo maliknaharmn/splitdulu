@@ -69,6 +69,9 @@ export const metadata: Metadata = {
     icon: "/favicon.svg",
     shortcut: "/favicon.svg",
   },
+  verification: {
+    google: "2hT3wJpRq_HSQFmm41Q9VTuwMZ-BMJrh5VIfntpg78M",
+  },
 };
 
 const webAppJsonLd = {
