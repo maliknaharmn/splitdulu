@@ -6,11 +6,11 @@
 
 ## Preview
 
-From an itemized bill to balanced shares and one full-group receipt ready to send.
+From AI receipt scanning or manual entry to exact per-person totals and one combined PNG receipt ready to copy straight into WhatsApp.
 
 <p align="center">
   <a href="screenshots/splitdulu-poster.png">
-    <img src="screenshots/splitdulu-poster.png" alt="SplitDulu poster showing a balanced group bill, settlement amounts, and one combined receipt ready to share" width="420" />
+    <img src="screenshots/splitdulu-poster.png" alt="SplitDulu poster showing AI receipt scan, balanced per-person shares, direct PNG clipboard copy, and one combined group receipt" width="420" />
   </a>
 </p>
 
